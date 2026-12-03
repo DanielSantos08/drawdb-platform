@@ -7,14 +7,53 @@ import LandingPage from "./pages/LandingPage";
 import SettingsContextProvider from "./context/SettingsContext";
 import NotFound from "./pages/NotFound";
 import MigrationBanner, { isLegacyHost } from "./components/MigrationBanner";
+import { PlatformSessionProvider } from "./platform/session/PlatformSessionContext";
+import {
+  RequireAuthRoute,
+  RootEntryRoute,
+} from "./platform/routes/RouteGuards";
+import AuthPortalPage from "./platform/pages/AuthPortalPage";
+import DashboardLayout from "./platform/pages/DashboardLayout";
 
 export default function App() {
   const routes = (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/editor" element={<Editor />} />
-      <Route path="/editor/diagrams/:id" element={<Editor />} />
-      <Route path="/editor/templates/:id" element={<Editor />} />
+      <Route path="/" element={<RootEntryRoute />} />
+      <Route path="/login" element={<AuthPortalPage />} />
+      <Route path="/invite/:token" element={<AuthPortalPage />} />
+      <Route
+        path="/dashboard/*"
+        element={
+          <RequireAuthRoute>
+            <DashboardLayout />
+          </RequireAuthRoute>
+        }
+      />
+      <Route
+        path="/editor"
+        element={
+          <RequireAuthRoute allowShareToken>
+            <Editor />
+          </RequireAuthRoute>
+        }
+      />
+      <Route
+        path="/editor/diagrams/:id"
+        element={
+          <RequireAuthRoute allowShareToken>
+            <Editor />
+          </RequireAuthRoute>
+        }
+      />
+      <Route
+        path="/editor/templates/:id"
+        element={
+          <RequireAuthRoute allowShareToken>
+            <Editor />
+          </RequireAuthRoute>
+        }
+      />
+      <Route path="/welcome" element={<LandingPage />} />
       <Route path="/bug-report" element={<BugReport />} />
       <Route path="/templates" element={<Templates />} />
       <Route path="*" element={<NotFound />} />
@@ -24,15 +63,17 @@ export default function App() {
   return (
     <BrowserRouter>
       <SettingsContextProvider>
-        <RestoreScroll />
-        {isLegacyHost() ? (
-          <div className="h-full flex flex-col">
-            <MigrationBanner />
-            <div className="flex-1 min-h-0">{routes}</div>
-          </div>
-        ) : (
-          routes
-        )}
+        <PlatformSessionProvider>
+          <RestoreScroll />
+          {isLegacyHost() ? (
+            <div className="h-full flex flex-col">
+              <MigrationBanner />
+              <div className="flex-1 min-h-0">{routes}</div>
+            </div>
+          ) : (
+            routes
+          )}
+        </PlatformSessionProvider>
       </SettingsContextProvider>
     </BrowserRouter>
   );
