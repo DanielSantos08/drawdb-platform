@@ -33,6 +33,7 @@ import { DB } from "../../data/constants";
 import { usePlatformSession } from "../session/PlatformSessionContext";
 import { usePlatformI18n } from "../i18n/platformI18n";
 import { DIALECT_OPTIONS } from "../utils/platformUiUtils";
+import NewDiagramWizardModal from "../ui/NewDiagramWizardModal";
 
 export default function DashboardDiagramsPage() {
   const session = usePlatformSession();
@@ -51,14 +52,8 @@ export default function DashboardDiagramsPage() {
   const [sortBy, setSortBy] = useState("recent");
   const [viewMode, setViewMode] = useState("grid");
 
-  // Create Diagram Modal state
+  // Create Diagram 3-Step Wizard state
   const [createOpen, setCreateOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [newDialect, setNewDialect] = useState(DB.POSTGRES);
-  const [newWorkspaceId, setNewWorkspaceId] = useState("");
-  const [createError, setCreateError] = useState("");
-  const [creating, setCreating] = useState(false);
 
   // Edit / Rename / Move Modal state
   const [editingDiagram, setEditingDiagram] = useState(null);
@@ -146,45 +141,7 @@ export default function DashboardDiagramsPage() {
   }, [diagrams, search, dialectFilter, starredOnly, sortBy]);
 
   const openCreateModal = () => {
-    setNewName("");
-    setNewDesc("");
-    setNewDialect(
-      session?.authUser?.preferences?.defaultDatabase || DB.POSTGRES,
-    );
-    setNewWorkspaceId(
-      canCreateInActive
-        ? activeWorkspaceId || writableWorkspaces[0]?.id || ""
-        : writableWorkspaces[0]?.id || "",
-    );
-    setCreateError("");
     setCreateOpen(true);
-  };
-
-  const handleCreateDiagram = async (e) => {
-    e?.preventDefault();
-    const cleanName = newName.trim();
-    if (!cleanName) {
-      setCreateError(pt("dash.diagramName"));
-      return;
-    }
-    setCreating(true);
-    setCreateError("");
-    try {
-      const created = await apiClient.createDiagram({
-        name: cleanName,
-        description: newDesc.trim(),
-        database: newDialect,
-        ...(newWorkspaceId ? { workspaceId: newWorkspaceId } : {}),
-      });
-      setCreateOpen(false);
-      Toast.success(pt("dash.diagramCreated"));
-      session.refreshSession(newWorkspaceId || activeWorkspaceId);
-      navigate(`/editor/diagrams/${created.diagramId}`);
-    } catch (err) {
-      setCreateError(err.message || "Failed to create diagram");
-    } finally {
-      setCreating(false);
-    }
   };
 
   const handleToggleStar = async (e, diagram) => {
@@ -808,92 +765,22 @@ export default function DashboardDiagramsPage() {
         </div>
       )}
 
-      {/* Create New Diagram Modal (Zero StartModal friction!) */}
-      <Modal
-        title={pt("dash.newDiagram")}
+      {/* 3-Step New Diagram Wizard (Details -> Visual DB Picker -> Start Source + GitHub Import) */}
+      <NewDiagramWizardModal
         visible={createOpen}
-        onCancel={() => setCreateOpen(false)}
-        onOk={handleCreateDiagram}
-        confirmLoading={creating}
-        okText={pt("dash.createAndOpen")}
-        cancelText={pt("common.cancel")}
-        width={480}
-      >
-        <form onSubmit={handleCreateDiagram} className="space-y-4">
-          {createError && (
-            <div role="alert">
-              <Banner
-                type="danger"
-                fullMode={false}
-                closeIcon={null}
-                description={createError}
-              />
-            </div>
-          )}
-          <div>
-            <label
-              htmlFor="new-diagram-name"
-              className="block text-xs font-medium mb-1"
-            >
-              {pt("dash.diagramName")}
-            </label>
-            <Input
-              id="new-diagram-name"
-              autoFocus
-              value={newName}
-              onChange={(v) => {
-                setNewName(v);
-                setCreateError("");
-              }}
-              maxLength={200}
-              placeholder={pt("dash.diagramNamePlaceholder")}
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="new-diagram-desc"
-              className="block text-xs font-medium mb-1"
-            >
-              {pt("dash.diagramDesc")}
-            </label>
-            <TextArea
-              id="new-diagram-desc"
-              rows={2}
-              maxCount={500}
-              value={newDesc}
-              onChange={setNewDesc}
-              placeholder={pt("dash.diagramDescPlaceholder")}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">
-              {pt("dash.dialectLabel")}
-            </label>
-            <Select
-              value={newDialect}
-              onChange={setNewDialect}
-              style={{ width: "100%" }}
-              optionList={DIALECT_OPTIONS}
-            />
-          </div>
-          {writableWorkspaces.length > 0 && (
-            <div>
-              <label className="block text-xs font-medium mb-1">
-                {pt("dash.workspaceLabel")}
-              </label>
-              <Select
-                value={newWorkspaceId}
-                onChange={setNewWorkspaceId}
-                style={{ width: "100%" }}
-                optionList={writableWorkspaces.map((w) => ({
-                  value: w.id,
-                  label: `${w.name} (${w.myRole})`,
-                }))}
-              />
-            </div>
-          )}
-        </form>
-      </Modal>
+        onClose={() => setCreateOpen(false)}
+        apiClient={apiClient}
+        writableWorkspaces={writableWorkspaces}
+        activeWorkspaceId={canCreateInActive ? activeWorkspaceId : ""}
+        defaultDatabase={
+          session?.authUser?.preferences?.defaultDatabase || DB.POSTGRES
+        }
+        onCreated={(created, wsId) => {
+          setCreateOpen(false);
+          session.refreshSession(wsId || activeWorkspaceId);
+          navigate(`/editor/diagrams/${created.diagramId}`);
+        }}
+      />
 
       {/* Edit Metadata / Move Workspace Modal */}
       <Modal
@@ -905,6 +792,7 @@ export default function DashboardDiagramsPage() {
         okText={pt("common.save")}
         cancelText={pt("common.cancel")}
         width={480}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
       >
         <div className="space-y-4">
           <div>
@@ -966,6 +854,7 @@ export default function DashboardDiagramsPage() {
         okText={pt("dash.delete")}
         cancelText={pt("common.cancel")}
         width={420}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
       >
         <p className="text-sm" style={{ color: "var(--semi-color-text-1)" }}>
           {pt("dash.deleteConfirmDesc", { name: deletingDiagram?.name || "" })}
