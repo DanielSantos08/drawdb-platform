@@ -74,6 +74,151 @@ function escapeSingleQuotes(value: string): string {
   return value.replace(/'/g, "\\'");
 }
 
+function quoteSqlIdentifier(name: string, dialect: DatabaseDialect): string {
+  if (dialect === "mysql" || dialect === "mariadb") {
+    return `\`${name.replace(/`/g, "``")}\``;
+  }
+  if (dialect === "transactsql") {
+    return `[${name.replace(/]/g, "]]")}]`;
+  }
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+function renderCustomTypesSql(
+  doc: DiagramDocument,
+  dialect: DatabaseDialect,
+): string {
+  if (!doc.types?.length) return "";
+  if (dialect !== "postgresql" && dialect !== "generic") return "";
+  const q = (s: string) => quoteSqlIdentifier(s, dialect);
+  return doc.types
+    .filter((t) => t.name?.trim())
+    .map((t) => {
+      const cols = (t.fields ?? [])
+        .filter((f) => f.name?.trim())
+        .map((f) => {
+          const typeStr =
+            f.size != null && String(f.size).trim() !== ""
+              ? `${f.type || "VARCHAR"}(${f.size})`
+              : f.type || "VARCHAR";
+          return `  ${q(f.name)} ${typeStr}`;
+        })
+        .join(",\n");
+      const stmt = `CREATE TYPE ${q(t.name)} AS (\n${cols}\n);`;
+      return t.comment?.trim()
+        ? `/* ${t.comment.trim()} */\n${stmt}`
+        : stmt;
+    })
+    .join("\n\n");
+}
+
+function renderViewsSql(
+  doc: DiagramDocument,
+  dialect: DatabaseDialect,
+): string {
+  if (!doc.views?.length) return "";
+  const q = (s: string) => quoteSqlIdentifier(s, dialect);
+  const tableById = new Map(doc.tables.map((t) => [t.id, t]));
+  const lookupCol = (tableId: string | null, fieldId: string | null) => {
+    if (!tableId || !fieldId) return null;
+    const t = tableById.get(tableId);
+    const f = t?.fields.find((x) => String(x.id) === String(fieldId));
+    return t && f ? { table: t, field: f } : null;
+  };
+  const qualify = (tableId: string | null, fieldId: string | null) => {
+    const found = lookupCol(tableId, fieldId);
+    return found ? `${q(found.table.name)}.${q(found.field.name)}` : null;
+  };
+
+  const supportsMaterialized =
+    dialect === "postgresql" || dialect === "oraclesql";
+  const useOrAlter = dialect === "transactsql";
+  const useIfNotExists = dialect === "sqlite";
+  const useOrReplace = !useOrAlter && !useIfNotExists;
+
+  const statements: string[] = [];
+  for (const view of doc.views) {
+    if (!view.name?.trim() || !view.baseTableId) continue;
+    const baseTable = tableById.get(view.baseTableId);
+    if (!baseTable) continue;
+
+    const selectCols = (view.columns ?? [])
+      .map((c) => {
+        const expr = qualify(c.tableId, c.fieldId);
+        if (!expr) return null;
+        return c.alias?.trim() ? `${expr} AS ${q(c.alias.trim())}` : expr;
+      })
+      .filter((x): x is string => Boolean(x));
+
+    const lines: string[] = [
+      selectCols.length > 0
+        ? `SELECT\n${selectCols.map((c) => `  ${c}`).join(",\n")}`
+        : "SELECT *",
+      `FROM ${q(baseTable.name)}`,
+    ];
+
+    for (const join of view.joins ?? []) {
+      const jt = join.tableId ? tableById.get(join.tableId) : null;
+      if (!jt) continue;
+      const left = join.on
+        ? qualify(join.on.leftTableId, join.on.leftFieldId)
+        : null;
+      const right = join.on ? qualify(join.tableId, join.on.rightFieldId) : null;
+      const onClause = left && right ? ` ON ${left} = ${right}` : "";
+      lines.push(`${join.type || "INNER"} JOIN ${q(jt.name)}${onClause}`);
+    }
+
+    const whereClauses = (view.conditions ?? [])
+      .map((cond, idx) => {
+        const expr = qualify(cond.tableId, cond.fieldId);
+        if (!expr) return null;
+        const valueless =
+          cond.operator === "IS NULL" || cond.operator === "IS NOT NULL";
+        const rawVal = String(cond.value ?? "").trim();
+        const formattedVal =
+          /^['"(]/.test(rawVal) ||
+          /^-?\d+(\.\d+)?$/.test(rawVal) ||
+          /^(true|false|null)$/i.test(rawVal)
+            ? rawVal
+            : `'${rawVal.replace(/'/g, "''")}'`;
+        const part = valueless
+          ? `${expr} ${cond.operator}`
+          : `${expr} ${cond.operator} ${formattedVal}`;
+        return idx === 0 ? part : `${cond.connector ?? "AND"} ${part}`;
+      })
+      .filter((x): x is string => Boolean(x));
+
+    if (whereClauses.length > 0) {
+      lines.push(`WHERE ${whereClauses.join("\n  ")}`);
+    }
+
+    const isMat = Boolean(view.materialized) && supportsMaterialized;
+    const keyword = isMat ? "MATERIALIZED VIEW" : "VIEW";
+    const prefix = isMat
+      ? "CREATE"
+      : useOrAlter
+        ? "CREATE OR ALTER"
+        : useOrReplace
+          ? "CREATE OR REPLACE"
+          : "CREATE";
+    const existsClause = !isMat && useIfNotExists ? " IF NOT EXISTS" : "";
+    const viewName = q(view.name.trim());
+    const parts: string[] = [];
+    if (view.comment?.trim() && dialect !== "postgresql") {
+      parts.push(`/* ${view.comment.trim()} */`);
+    }
+    parts.push(`${prefix} ${keyword}${existsClause} ${viewName} AS\n${lines.join("\n")};`);
+    if (view.comment?.trim() && dialect === "postgresql") {
+      parts.push(
+        `COMMENT ON ${keyword} ${viewName} IS '${view.comment.trim().replace(/'/g, "''")}';`,
+      );
+    }
+    statements.push(parts.join("\n"));
+  }
+
+  return statements.join("\n\n");
+}
+
 /**
  * Clean Codec adapter implementing bidirectional conversion between
  * DiagramDocument and DBML / SQL DDL / Mermaid ERD.
@@ -186,19 +331,24 @@ export class SqlDbmlCodec implements ISchemaCodec {
     dialectOverride?: DatabaseDialect,
   ): string {
     const targetDialect = dialectOverride ?? document.database;
+    let baseSql = "";
     if (targetDialect === "sqlite") {
-      return this.exportSqliteDdl(document);
+      baseSql = this.exportSqliteDdl(document);
+    } else {
+      const dbml = this.exportDbml(document);
+      const header = document.sqlHeader?.trim();
+      const customTypes = renderCustomTypesSql(document, targetDialect);
+      if (!dbml.trim()) {
+        baseSql = [header, customTypes].filter(Boolean).join("\n\n");
+      } else {
+        const format = mapDialectToDbmlExportFormat(targetDialect);
+        const body = exporter.export(dbml, format);
+        baseSql = [header, customTypes, body].filter(Boolean).join("\n\n");
+      }
     }
 
-    const dbml = this.exportDbml(document);
-    if (!dbml.trim()) {
-      return document.sqlHeader?.trim() ?? "";
-    }
-
-    const format = mapDialectToDbmlExportFormat(targetDialect);
-    const body = exporter.export(dbml, format);
-    const header = document.sqlHeader?.trim();
-    return header ? `${header}\n\n${body}` : body;
+    const viewsSql = renderViewsSql(document, targetDialect);
+    return [baseSql.trim(), viewsSql.trim()].filter(Boolean).join("\n\n");
   }
 
   private exportSqliteDdl(doc: DiagramDocument): string {

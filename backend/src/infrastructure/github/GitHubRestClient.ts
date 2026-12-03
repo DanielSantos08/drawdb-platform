@@ -13,6 +13,12 @@ export interface GitHubBranchSummary {
   sha: string;
 }
 
+export interface GitHubRepoFileSummary {
+  path: string;
+  format: "sql" | "dbml" | "json";
+  size: number;
+}
+
 export class GitHubRestClient {
   private readonly baseUrl: string;
 
@@ -89,13 +95,92 @@ export class GitHubRestClient {
     owner: string,
     repo: string,
   ): Promise<GitHubBranchSummary[]> {
-    const { data } = await this.request<
-      Array<{ name: string; commit: { sha: string } }>
-    >(
-      "GET",
-      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=50`,
-    );
-    return data.map((b) => ({ name: b.name, sha: b.commit.sha }));
+    try {
+      const { data } = await this.request<
+        Array<{ name: string; commit: { sha: string } }>
+      >(
+        "GET",
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=50`,
+      );
+      return data.map((b) => ({ name: b.name, sha: b.commit.sha }));
+    } catch (err) {
+      if (
+        err instanceof DomainError &&
+        /empty/i.test(err.message)
+      ) {
+        return [];
+      }
+      throw err;
+    }
+  }
+
+  async listRepositoryFiles(
+    owner: string,
+    repo: string,
+    branch: string,
+  ): Promise<GitHubRepoFileSummary[]> {
+    try {
+      const { data } = await this.request<{
+        tree?: Array<{ path?: string; type?: string; size?: number }>;
+      }>(
+        "GET",
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+      );
+      const ignoredNames = new Set([
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "manifest.json",
+        "metadata.json",
+        "eslint.config.json",
+        ".prettierrc.json",
+      ]);
+
+      const files: GitHubRepoFileSummary[] = [];
+      for (const entry of data.tree ?? []) {
+        if (entry.type !== "blob" || !entry.path) continue;
+        const p = entry.path;
+        if (
+          p.includes("node_modules/") ||
+          p.startsWith(".git/") ||
+          p.startsWith("dist/") ||
+          p.startsWith("build/")
+        ) {
+          continue;
+        }
+        const lower = p.toLowerCase();
+        const baseName = lower.split("/").pop() ?? "";
+        if (ignoredNames.has(baseName)) continue;
+
+        if (lower.endsWith(".sql")) {
+          files.push({ path: p, format: "sql", size: entry.size ?? 0 });
+        } else if (lower.endsWith(".dbml")) {
+          files.push({ path: p, format: "dbml", size: entry.size ?? 0 });
+        } else if (lower.endsWith(".json")) {
+          files.push({ path: p, format: "json", size: entry.size ?? 0 });
+        }
+      }
+
+      // Prioritize .drawdb.json, .sql, .dbml before generic .json files
+      const priority = (f: GitHubRepoFileSummary): number => {
+        const l = f.path.toLowerCase();
+        if (l.endsWith(".drawdb.json")) return 0;
+        if (f.format === "sql") return 1;
+        if (f.format === "dbml") return 2;
+        return 3;
+      };
+      return files.sort(
+        (a, b) => priority(a) - priority(b) || a.path.localeCompare(b.path),
+      );
+    } catch (err) {
+      if (
+        err instanceof DomainError &&
+        (/empty/i.test(err.message) || /not found/i.test(err.message))
+      ) {
+        return [];
+      }
+      throw err;
+    }
   }
 
   async getBranchHeadSha(

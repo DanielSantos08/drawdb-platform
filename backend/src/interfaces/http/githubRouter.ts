@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { GitHubSyncApplicationService } from "../../application/GitHubSyncApplicationService.js";
-import { GitHubSchemaFormatSchema } from "../../domain/entities/github.js";
+import {
+  GitHubExportFormatSchema,
+  GitHubSchemaFormatSchema,
+} from "../../domain/entities/github.js";
 import { getPrincipal } from "./authMiddleware.js";
 
 const ConnectGitHubSchema = z.object({
@@ -13,8 +16,10 @@ const LinkDiagramSchema = z.object({
   repoOwner: z.string().min(1).max(120),
   repoName: z.string().min(1).max(120),
   branch: z.string().min(1).max(160).default("main"),
-  filePath: z.string().min(1).max(300).default("schema/schema.sql"),
-  format: GitHubSchemaFormatSchema.default("sql"),
+  filePath: z.string().min(1).max(300).default("schemas/schema"),
+  format: GitHubSchemaFormatSchema.optional(),
+  formats: z.array(GitHubExportFormatSchema).min(1).max(4).optional(),
+  includeVersionSnapshots: z.boolean().optional(),
 });
 
 const PushBodySchema = z.object({
@@ -24,12 +29,15 @@ const PushBodySchema = z.object({
   prBranch: z.string().max(160).optional(),
   prTitle: z.string().max(240).optional(),
   prBody: z.string().max(4000).optional(),
+  revisionId: z.string().max(64).optional(),
+  formats: z.array(GitHubExportFormatSchema).min(1).max(4).optional(),
+  includeVersionSnapshots: z.boolean().optional(),
 });
 
 const PullBodySchema = z.object({
   branch: z.string().max(160).optional(),
   filePath: z.string().max(300).optional(),
-  format: z.enum(["sql", "dbml"]).optional(),
+  format: z.enum(["sql", "dbml", "json"]).optional(),
   mode: z.enum(["replace", "merge"]).default("replace"),
 });
 
@@ -80,6 +88,24 @@ export function createGitHubRouter(deps: {
         req.params.repo!,
       );
       res.json({ items: branches });
+    },
+  );
+
+  router.get(
+    "/workspaces/:id/github/repos/:owner/:repo/files",
+    async (req, res) => {
+      const branch =
+        typeof req.query.branch === "string" && req.query.branch.trim()
+          ? req.query.branch.trim()
+          : "main";
+      const files = await githubService.listRepositoryFiles(
+        getPrincipal(res),
+        req.params.id!,
+        req.params.owner!,
+        req.params.repo!,
+        branch,
+      );
+      res.json({ items: files });
     },
   );
 

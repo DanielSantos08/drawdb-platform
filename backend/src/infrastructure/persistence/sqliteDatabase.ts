@@ -264,6 +264,14 @@ export function openSqliteConnection(
   ensureColumnExists(db, "diagrams", "latest_version", "INTEGER NOT NULL DEFAULT 0");
   ensureColumnExists(db, "diagram_revisions", "kind", "TEXT NOT NULL DEFAULT 'change'");
   ensureColumnExists(db, "diagram_revisions", "version_number", "INTEGER");
+  ensureColumnExists(db, "diagram_revisions", "metadata_json", "TEXT");
+  ensureColumnExists(db, "diagram_github_links", "formats_json", "TEXT");
+  ensureColumnExists(
+    db,
+    "diagram_github_links",
+    "include_version_snapshots",
+    "INTEGER NOT NULL DEFAULT 1",
+  );
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_diagrams_workspace
       ON diagrams(workspace_id);

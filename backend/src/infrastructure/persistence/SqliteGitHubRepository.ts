@@ -1,9 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import type {
-  DiagramGitHubLink,
-  GitHubSchemaFormat,
-  IGitHubPersistenceRepository,
-  WorkspaceGitHubConnectionRecord,
+import {
+  deriveLegacyGitHubFormat,
+  resolveGitHubExportFormats,
+  type DiagramGitHubLink,
+  type GitHubExportFormat,
+  type GitHubSchemaFormat,
+  type IGitHubPersistenceRepository,
+  type WorkspaceGitHubConnectionRecord,
 } from "../../domain/entities/github.js";
 
 interface ConnectionRow {
@@ -23,6 +26,8 @@ interface LinkRow {
   branch: string;
   file_path: string;
   format: GitHubSchemaFormat;
+  formats_json: string | null;
+  include_version_snapshots: number | null;
   last_commit_sha: string | null;
   last_synced_at: string | null;
   updated_at: string;
@@ -97,6 +102,17 @@ export class SqliteGitHubRepository implements IGitHubPersistenceRepository {
       .prepare(`SELECT * FROM diagram_github_links WHERE diagram_id = ?`)
       .get(diagramId) as unknown as LinkRow | undefined;
     if (!row) return null;
+
+    let parsedFormats: GitHubExportFormat[] | null = null;
+    if (row.formats_json) {
+      try {
+        parsedFormats = JSON.parse(row.formats_json) as GitHubExportFormat[];
+      } catch {
+        parsedFormats = null;
+      }
+    }
+    const formats = resolveGitHubExportFormats(parsedFormats, row.format);
+
     return {
       diagramId: row.diagram_id,
       repoOwner: row.repo_owner,
@@ -104,6 +120,8 @@ export class SqliteGitHubRepository implements IGitHubPersistenceRepository {
       branch: row.branch,
       filePath: row.file_path,
       format: row.format,
+      formats,
+      includeVersionSnapshots: row.include_version_snapshots !== 0,
       lastCommitSha: row.last_commit_sha,
       lastSyncedAt: row.last_synced_at,
       updatedAt: row.updated_at,
@@ -116,7 +134,9 @@ export class SqliteGitHubRepository implements IGitHubPersistenceRepository {
     repoName: string;
     branch: string;
     filePath: string;
-    format: GitHubSchemaFormat;
+    format?: GitHubSchemaFormat;
+    formats?: GitHubExportFormat[];
+    includeVersionSnapshots?: boolean;
     lastCommitSha?: string | null;
     lastSyncedAt?: string | null;
   }): DiagramGitHubLink {
@@ -131,12 +151,24 @@ export class SqliteGitHubRepository implements IGitHubPersistenceRepository {
         ? params.lastSyncedAt
         : (existing?.lastSyncedAt ?? null);
 
+    const resolvedFormats = resolveGitHubExportFormats(
+      params.formats,
+      params.format ?? existing?.format,
+    );
+    const legacyFormat =
+      params.format ?? deriveLegacyGitHubFormat(resolvedFormats);
+    const includeVersionSnapshots =
+      params.includeVersionSnapshots !== undefined
+        ? params.includeVersionSnapshots
+        : (existing?.includeVersionSnapshots ?? true);
+
     this.db
       .prepare(
         `INSERT INTO diagram_github_links (
           diagram_id, repo_owner, repo_name, branch, file_path,
-          format, last_commit_sha, last_synced_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          format, formats_json, include_version_snapshots,
+          last_commit_sha, last_synced_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (diagram_id)
         DO UPDATE SET
           repo_owner = excluded.repo_owner,
@@ -144,6 +176,8 @@ export class SqliteGitHubRepository implements IGitHubPersistenceRepository {
           branch = excluded.branch,
           file_path = excluded.file_path,
           format = excluded.format,
+          formats_json = excluded.formats_json,
+          include_version_snapshots = excluded.include_version_snapshots,
           last_commit_sha = excluded.last_commit_sha,
           last_synced_at = excluded.last_synced_at,
           updated_at = excluded.updated_at`,
@@ -154,7 +188,9 @@ export class SqliteGitHubRepository implements IGitHubPersistenceRepository {
         params.repoName.trim(),
         params.branch.trim(),
         params.filePath.trim().replace(/^\/+/, ""),
-        params.format,
+        legacyFormat,
+        JSON.stringify(resolvedFormats),
+        includeVersionSnapshots ? 1 : 0,
         sha,
         syncedAt,
         now,

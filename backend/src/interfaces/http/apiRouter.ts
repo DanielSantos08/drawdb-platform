@@ -414,6 +414,7 @@ export function createApiRouter(deps: {
         summary: version.summary,
         source: version.source,
         actor: version.actor,
+        metadata: version.metadata ?? null,
         tableCount: version.document.tables.length,
         relationshipCount: version.document.references.length,
         createdAt: version.createdAt,
@@ -462,7 +463,7 @@ export function createApiRouter(deps: {
       getShareToken(res),
     );
     const format = z
-      .enum(["sql", "dbml", "mermaid"])
+      .enum(["sql", "dbml", "mermaid", "json"])
       .default("sql")
       .parse(req.query.format);
     const dialect = req.query.dialect
@@ -474,6 +475,35 @@ export function createApiRouter(deps: {
       dialect,
     );
     res.json({ diagramId: req.params.id, format, output });
+  });
+
+  router.post("/diagrams/:id/import", (req, res) => {
+    const principal = getPrincipal(res);
+    const shareToken = getShareToken(res);
+    const { decision } = authorizationService.requireDiagramPermission(
+      principal,
+      req.params.id!,
+      "write",
+      shareToken,
+    );
+    const body = z
+      .object({
+        format: z.enum(["sql", "dbml", "json"]),
+        sourceCode: z.string().min(1),
+        dialect: DatabaseDialectSchema.optional(),
+        mode: z.enum(["replace", "merge"]).default("replace"),
+      })
+      .parse(req.body ?? {});
+    const actor = actorFromPrincipalOrHeaders(principal, req);
+    const updated = schemaMutationService.importSchema({
+      diagramId: req.params.id!,
+      format: body.format,
+      sourceCode: body.sourceCode,
+      dialect: body.dialect,
+      mode: body.mode,
+      actor,
+    });
+    res.json(toFrontendPayload(updated, decision));
   });
 
   return router;

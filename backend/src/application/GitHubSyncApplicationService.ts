@@ -1,9 +1,17 @@
-import type { ActorIdentity } from "../domain/entities/diagram.js";
-import type {
-  DiagramGitHubLink,
-  GitHubSchemaFormat,
-  IGitHubPersistenceRepository,
-  WorkspaceGitHubConnectionView,
+import {
+  normalizeDiagramDocument,
+  type ActorIdentity,
+  type DatabaseDialect,
+  type DiagramDocument,
+} from "../domain/entities/diagram.js";
+import {
+  deriveLegacyGitHubFormat,
+  resolveGitHubExportFormats,
+  type DiagramGitHubLink,
+  type GitHubExportFormat,
+  type GitHubSchemaFormat,
+  type IGitHubPersistenceRepository,
+  type WorkspaceGitHubConnectionView,
 } from "../domain/entities/github.js";
 import type { AuthenticatedPrincipal } from "../domain/entities/security.js";
 import {
@@ -15,6 +23,7 @@ import type { ISchemaCodec } from "../domain/ports/repositories.js";
 import {
   GitHubRestClient,
   type GitHubBranchSummary,
+  type GitHubRepoFileSummary,
   type GitHubRepoSummary,
 } from "../infrastructure/github/GitHubRestClient.js";
 import type { SecretVault } from "../infrastructure/security/SecretVault.js";
@@ -33,21 +42,140 @@ function actorFromPrincipal(principal: AuthenticatedPrincipal): ActorIdentity {
   return { id: "system", name: "GitHub Sync", kind: "system" };
 }
 
-function buildDbmlCompanionPath(filePath: string): string {
-  if (filePath.toLowerCase().endsWith(".sql")) {
-    return `${filePath.slice(0, -4)}.dbml`;
-  }
-  if (filePath.toLowerCase().endsWith(".dbml")) {
-    return filePath;
-  }
-  return `${filePath}.dbml`;
+interface ParsedGitPath {
+  baseDir: string;
+  fileStem: string;
+  isDirectoryMode: boolean;
 }
 
-function buildSqlPath(filePath: string): string {
-  if (filePath.toLowerCase().endsWith(".dbml")) {
-    return `${filePath.slice(0, -5)}.sql`;
+export function parseGitHubTargetPath(rawPath: string): ParsedGitPath {
+  const cleaned = rawPath.trim().replace(/^\/+/, "").replace(/\/+$/, "");
+  if (!cleaned) {
+    return { baseDir: "schemas", fileStem: "schema", isDirectoryMode: true };
   }
-  return filePath;
+
+  const lower = cleaned.toLowerCase();
+  const knownExtensions = [
+    ".drawdb.json",
+    ".sql",
+    ".dbml",
+    ".json",
+    ".mmd",
+  ];
+  const matchedExt = knownExtensions.find((ext) => lower.endsWith(ext));
+
+  if (!matchedExt) {
+    return {
+      baseDir: cleaned,
+      fileStem: "schema",
+      isDirectoryMode: true,
+    };
+  }
+
+  const withoutExt = cleaned.slice(0, -matchedExt.length);
+  const slashIdx = withoutExt.lastIndexOf("/");
+  if (slashIdx === -1) {
+    return {
+      baseDir: "",
+      fileStem: withoutExt || "schema",
+      isDirectoryMode: false,
+    };
+  }
+
+  return {
+    baseDir: withoutExt.slice(0, slashIdx),
+    fileStem: withoutExt.slice(slashIdx + 1) || "schema",
+    isDirectoryMode: false,
+  };
+}
+
+function joinGitPath(...segments: string[]): string {
+  return segments
+    .map((s) => s.replace(/^\/+|\/+$/g, ""))
+    .filter(Boolean)
+    .join("/");
+}
+
+function formatExtension(format: GitHubExportFormat): string {
+  switch (format) {
+    case "sql":
+      return ".sql";
+    case "dbml":
+      return ".dbml";
+    case "json":
+      return ".drawdb.json";
+    case "mermaid":
+      return ".mmd";
+  }
+}
+
+export function serializeDiagramToDrawDbJson(params: {
+  diagramId: string;
+  name: string;
+  description?: string;
+  revision: number;
+  versionTag: string;
+  document: DiagramDocument;
+}): string {
+  const { document } = params;
+  return JSON.stringify(
+    {
+      name: params.name,
+      database: document.database,
+      tables: document.tables,
+      relationships: document.references,
+      notes: document.notes,
+      subjectAreas: document.areas,
+      views: document.views,
+      enums: document.enums,
+      types: document.types,
+      sqlHeader: document.sqlHeader,
+      pan: document.pan,
+      zoom: document.zoom,
+      platformMeta: {
+        schemaVersion: 1,
+        diagramId: params.diagramId,
+        description: params.description ?? "",
+        version: params.versionTag,
+        revision: params.revision,
+        exportedAt: new Date().toISOString(),
+      },
+    },
+    null,
+    2,
+  );
+}
+
+export function parseDrawDbJsonDocument(
+  rawJson: string,
+  fallbackDialect: DatabaseDialect,
+): DiagramDocument {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (err) {
+    throw new SchemaValidationError(
+      `Invalid JSON diagram file: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new SchemaValidationError(
+      "JSON file does not contain a valid drawDB diagram object.",
+    );
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (!Array.isArray(obj.tables)) {
+    throw new SchemaValidationError(
+      'JSON file is missing a "tables" array (not a drawDB diagram snapshot).',
+    );
+  }
+  return normalizeDiagramDocument({
+    ...(obj as Partial<DiagramDocument>),
+    database:
+      typeof obj.database === "string"
+        ? (obj.database as DatabaseDialect)
+        : fallbackDialect,
+  });
 }
 
 export class GitHubSyncApplicationService {
@@ -199,6 +327,26 @@ export class GitHubSyncApplicationService {
     return client.listBranches(owner, repo);
   }
 
+  async listRepositoryFiles(
+    principal: AuthenticatedPrincipal,
+    workspaceId: string,
+    owner: string,
+    repo: string,
+    branch: string,
+  ): Promise<GitHubRepoFileSummary[]> {
+    const role = this.authorizationService.resolveWorkspaceRole(
+      principal,
+      workspaceId,
+    );
+    if (!role || role === "viewer") {
+      throw new ForbiddenError(
+        "Editor permissions or higher are required to browse repository files.",
+      );
+    }
+    const client = this.createClientForWorkspace(workspaceId);
+    return client.listRepositoryFiles(owner, repo, branch);
+  }
+
   getDiagramLink(
     principal: AuthenticatedPrincipal,
     diagramId: string,
@@ -219,7 +367,9 @@ export class GitHubSyncApplicationService {
       repoName: string;
       branch: string;
       filePath: string;
-      format: GitHubSchemaFormat;
+      format?: GitHubSchemaFormat;
+      formats?: GitHubExportFormat[];
+      includeVersionSnapshots?: boolean;
     },
   ): DiagramGitHubLink {
     this.authorizationService.requireDiagramPermission(
@@ -228,13 +378,22 @@ export class GitHubSyncApplicationService {
       "write",
     );
 
+    const resolvedFormats = resolveGitHubExportFormats(
+      params.formats,
+      params.format,
+    );
+    const legacyFormat =
+      params.format ?? deriveLegacyGitHubFormat(resolvedFormats);
+
     return this.githubRepo.upsertDiagramLink({
       diagramId,
       repoOwner: params.repoOwner,
       repoName: params.repoName,
       branch: params.branch,
       filePath: params.filePath,
-      format: params.format,
+      format: legacyFormat,
+      formats: resolvedFormats,
+      includeVersionSnapshots: params.includeVersionSnapshots,
     });
   }
 
@@ -248,12 +407,19 @@ export class GitHubSyncApplicationService {
       prBranch?: string;
       prTitle?: string;
       prBody?: string;
+      revisionId?: string;
+      formats?: GitHubExportFormat[];
+      includeVersionSnapshots?: boolean;
     },
   ): Promise<{
     branch: string;
     commitSha: string;
+    commitUrl: string | null;
     filesWritten: string[];
+    formatsExported: GitHubExportFormat[];
+    versionArchivePath?: string;
     pullRequest?: { number: number; htmlUrl: string };
+    revisionId?: string;
   }> {
     const { diagram } = this.authorizationService.requireDiagramPermission(
       principal,
@@ -277,6 +443,27 @@ export class GitHubSyncApplicationService {
       );
     }
 
+    const targetRevision = params.revisionId
+      ? this.diagramService.getRevisionOrThrow(diagramId, params.revisionId)
+      : null;
+    const sourceDocument = targetRevision
+      ? targetRevision.document
+      : diagram.document;
+    const versionTag =
+      targetRevision?.versionNumber != null
+        ? `v${targetRevision.versionNumber}`
+        : diagram.latestVersion > 0
+          ? `v${diagram.latestVersion}`
+          : `rev-${diagram.revision}`;
+
+    const selectedFormats = resolveGitHubExportFormats(
+      params.formats ?? link.formats,
+      link.format,
+    );
+    const shouldWriteVersionArchive =
+      Boolean(targetRevision?.kind === "version" && targetRevision.versionNumber != null) &&
+      (params.includeVersionSnapshots ?? link.includeVersionSnapshots ?? true);
+
     const client = this.createClientForWorkspace(diagram.workspaceId);
     const baseBranch = params.branch?.trim() || link.branch;
     let targetBranch = baseBranch;
@@ -284,12 +471,24 @@ export class GitHubSyncApplicationService {
     if (params.mode === "pull_request") {
       targetBranch =
         params.prBranch?.trim() ||
-        `drawdb/schema-v${diagram.revision}-${Date.now().toString(36)}`;
-      const headSha = await client.getBranchHeadSha(
-        link.repoOwner,
-        link.repoName,
-        baseBranch,
-      );
+        `drawdb/schema-${versionTag}-${Date.now().toString(36)}`;
+      let headSha: string;
+      try {
+        headSha = await client.getBranchHeadSha(
+          link.repoOwner,
+          link.repoName,
+          baseBranch,
+        );
+      } catch (err) {
+        if (err instanceof DomainError && /empty/i.test(err.message)) {
+          throw new DomainError(
+            "This GitHub repository has no commits yet. Use 'Direct Commit' for the first push to initialize the branch, then Pull Requests will work automatically.",
+            "GITHUB_REPO_EMPTY",
+            400,
+          );
+        }
+        throw err;
+      }
       await client.createBranch(
         link.repoOwner,
         link.repoName,
@@ -298,25 +497,129 @@ export class GitHubSyncApplicationService {
       );
     }
 
+    const parsedPath = parseGitHubTargetPath(link.filePath);
+    const renderedByFormat = new Map<GitHubExportFormat, string>();
+    for (const fmt of selectedFormats) {
+      if (fmt === "sql") {
+        renderedByFormat.set("sql", this.codec.exportSql(sourceDocument));
+      } else if (fmt === "dbml") {
+        renderedByFormat.set("dbml", this.codec.exportDbml(sourceDocument));
+      } else if (fmt === "json") {
+        renderedByFormat.set(
+          "json",
+          serializeDiagramToDrawDbJson({
+            diagramId: diagram.id,
+            name: diagram.name,
+            description: diagram.description,
+            revision: targetRevision?.revision ?? diagram.revision,
+            versionTag,
+            document: sourceDocument,
+          }),
+        );
+      } else if (fmt === "mermaid") {
+        renderedByFormat.set(
+          "mermaid",
+          this.codec.exportMermaid(sourceDocument),
+        );
+      }
+    }
+
     const filesToWrite: Array<{ path: string; content: string }> = [];
-    if (link.format === "sql" || link.format === "both") {
+    const latestFiles: Record<string, string> = {};
+
+    for (const fmt of selectedFormats) {
+      const targetPath = joinGitPath(
+        parsedPath.baseDir,
+        `${parsedPath.fileStem}${formatExtension(fmt)}`,
+      );
+      latestFiles[fmt] = targetPath;
       filesToWrite.push({
-        path: buildSqlPath(link.filePath),
-        content: this.codec.exportSql(diagram.document),
+        path: targetPath,
+        content: renderedByFormat.get(fmt) ?? "",
       });
     }
-    if (link.format === "dbml" || link.format === "both") {
+
+    let versionArchivePath: string | undefined;
+    if (shouldWriteVersionArchive && targetRevision?.versionNumber != null) {
+      versionArchivePath = joinGitPath(
+        parsedPath.baseDir,
+        "versions",
+        `v${targetRevision.versionNumber}`,
+      );
+      for (const fmt of selectedFormats) {
+        filesToWrite.push({
+          path: joinGitPath(
+            versionArchivePath,
+            `${parsedPath.fileStem}${formatExtension(fmt)}`,
+          ),
+          content: renderedByFormat.get(fmt) ?? "",
+        });
+      }
       filesToWrite.push({
-        path: buildDbmlCompanionPath(link.filePath),
-        content: this.codec.exportDbml(diagram.document),
+        path: joinGitPath(versionArchivePath, "metadata.json"),
+        content: JSON.stringify(
+          {
+            diagramId: diagram.id,
+            diagramName: diagram.name,
+            version: `v${targetRevision.versionNumber}`,
+            versionNumber: targetRevision.versionNumber,
+            revisionId: targetRevision.revisionId,
+            revision: targetRevision.revision,
+            summary: targetRevision.summary,
+            database: sourceDocument.database,
+            tableCount: sourceDocument.tables.length,
+            relationshipCount: sourceDocument.references.length,
+            formats: selectedFormats,
+            actor: targetRevision.actor?.name ?? null,
+            createdAt: targetRevision.createdAt,
+            syncedAt: new Date().toISOString(),
+          },
+          null,
+          2,
+        ),
+      });
+    }
+
+    const shouldWriteManifest =
+      parsedPath.isDirectoryMode ||
+      shouldWriteVersionArchive ||
+      selectedFormats.includes("json") ||
+      selectedFormats.includes("mermaid");
+
+    if (shouldWriteManifest) {
+      filesToWrite.push({
+        path: joinGitPath(parsedPath.baseDir, "manifest.json"),
+        content: JSON.stringify(
+          {
+            schemaVersion: 1,
+            diagramId: diagram.id,
+            name: diagram.name,
+            description: diagram.description,
+            database: sourceDocument.database,
+            latestVersion: diagram.latestVersion,
+            pushedVersion: versionTag,
+            revision: targetRevision?.revision ?? diagram.revision,
+            tableCount: sourceDocument.tables.length,
+            relationshipCount: sourceDocument.references.length,
+            formats: selectedFormats,
+            files: latestFiles,
+            ...(versionArchivePath ? { latestArchive: versionArchivePath } : {}),
+            updatedAt: new Date().toISOString(),
+          },
+          null,
+          2,
+        ),
       });
     }
 
     const commitMessage =
       params.commitMessage?.trim() ||
-      `chore(schema): update "${diagram.name}" (rev v${diagram.revision})`;
+      (targetRevision
+        ? `chore(schema): ${diagram.name} ${versionTag} — ${targetRevision.summary}`
+        : `chore(schema): update "${diagram.name}" (${versionTag})`);
 
     let lastCommitSha = "";
+    let lastCommitUrl: string | null = null;
     for (const file of filesToWrite) {
       const existingFile = await client.getFile(
         link.repoOwner,
@@ -334,6 +637,9 @@ export class GitHubSyncApplicationService {
         existingSha: existingFile?.sha,
       });
       lastCommitSha = committed.commitSha;
+      if (committed.htmlUrl) {
+        lastCommitUrl = committed.htmlUrl;
+      }
     }
 
     let pullRequest: { number: number; htmlUrl: string } | undefined;
@@ -343,26 +649,67 @@ export class GitHubSyncApplicationService {
         repo: link.repoName,
         title:
           params.prTitle?.trim() ||
-          `Update database schema: ${diagram.name} (v${diagram.revision})`,
+          `Update database schema: ${diagram.name} (${versionTag})`,
         body:
           params.prBody?.trim() ||
-          `Automated schema export from drawDB Self-Hosted Platform.\n\n- **Diagram:** ${diagram.name}\n- **Dialect:** ${diagram.document.database}\n- **Tables:** ${diagram.document.tables.length}\n- **Relationships:** ${diagram.document.references.length}`,
+          [
+            "Schema export from drawDB Platform.",
+            "",
+            `- **Diagram:** ${diagram.name}`,
+            `- **Version:** ${versionTag}${targetRevision?.summary ? ` — ${targetRevision.summary}` : ""}`,
+            `- **Dialect:** ${sourceDocument.database}`,
+            `- **Tables:** ${sourceDocument.tables.length}`,
+            `- **Relationships:** ${sourceDocument.references.length}`,
+            `- **Formats:** ${selectedFormats.map((f) => f.toUpperCase()).join(", ")}`,
+            ...(versionArchivePath
+              ? [`- **Version Archive:** \`${versionArchivePath}/\``]
+              : []),
+          ].join("\n"),
         head: targetBranch,
         base: baseBranch,
       });
     }
 
+    const syncedAt = new Date().toISOString();
     this.githubRepo.upsertDiagramLink({
       ...link,
+      formats: selectedFormats,
+      format: deriveLegacyGitHubFormat(selectedFormats),
+      includeVersionSnapshots:
+        params.includeVersionSnapshots ?? link.includeVersionSnapshots,
       lastCommitSha,
-      lastSyncedAt: new Date().toISOString(),
+      lastSyncedAt: syncedAt,
     });
+
+    if (targetRevision) {
+      this.diagramService.attachRevisionMetadata(
+        diagramId,
+        targetRevision.revisionId,
+        {
+          github: {
+            repoOwner: link.repoOwner,
+            repoName: link.repoName,
+            branch: targetBranch,
+            commitSha: lastCommitSha,
+            commitUrl: lastCommitUrl,
+            prNumber: pullRequest?.number ?? null,
+            prUrl: pullRequest?.htmlUrl ?? null,
+            filesWritten: filesToWrite.map((f) => f.path),
+            syncedAt,
+          },
+        },
+      );
+    }
 
     return {
       branch: targetBranch,
       commitSha: lastCommitSha,
+      commitUrl: lastCommitUrl,
       filesWritten: filesToWrite.map((f) => f.path),
+      formatsExported: selectedFormats,
+      ...(versionArchivePath ? { versionArchivePath } : {}),
       ...(pullRequest ? { pullRequest } : {}),
+      ...(targetRevision ? { revisionId: targetRevision.revisionId } : {}),
     };
   }
 
@@ -372,7 +719,7 @@ export class GitHubSyncApplicationService {
     params: {
       branch?: string;
       filePath?: string;
-      format?: "sql" | "dbml";
+      format?: "sql" | "dbml" | "json";
       mode?: "replace" | "merge";
     } = {},
   ) {
@@ -400,7 +747,23 @@ export class GitHubSyncApplicationService {
 
     const client = this.createClientForWorkspace(diagram.workspaceId);
     const branch = params.branch?.trim() || link.branch;
-    const filePath = params.filePath?.trim() || link.filePath;
+    let filePath = params.filePath?.trim() || link.filePath;
+
+    // If link.filePath is a directory path, resolve the best matching file based on requested/configured format
+    const parsedLinkPath = parseGitHubTargetPath(filePath);
+    if (parsedLinkPath.isDirectoryMode) {
+      const preferredFormat: "sql" | "dbml" | "json" =
+        params.format ??
+        (link.formats.includes("json")
+          ? "json"
+          : link.formats.includes("sql")
+            ? "sql"
+            : "dbml");
+      filePath = joinGitPath(
+        parsedLinkPath.baseDir,
+        `${parsedLinkPath.fileStem}${formatExtension(preferredFormat)}`,
+      );
+    }
 
     const remoteFile = await client.getFile(
       link.repoOwner,
@@ -416,31 +779,41 @@ export class GitHubSyncApplicationService {
       );
     }
 
-    const inferredFormat: "sql" | "dbml" =
+    const lowerPath = filePath.toLowerCase();
+    const inferredFormat: "sql" | "dbml" | "json" =
       params.format ??
-      (filePath.toLowerCase().endsWith(".dbml") || link.format === "dbml"
-        ? "dbml"
-        : "sql");
+      (lowerPath.endsWith(".json")
+        ? "json"
+        : lowerPath.endsWith(".dbml") || link.format === "dbml"
+          ? "dbml"
+          : "sql");
 
     const parsedDoc =
-      inferredFormat === "dbml"
-        ? this.codec.importDbml(remoteFile.content, diagram.document.database)
-        : this.codec.importSql(remoteFile.content, diagram.document.database);
+      inferredFormat === "json"
+        ? parseDrawDbJsonDocument(remoteFile.content, diagram.document.database)
+        : inferredFormat === "dbml"
+          ? this.codec.importDbml(remoteFile.content, diagram.document.database)
+          : this.codec.importSql(remoteFile.content, diagram.document.database);
 
     const nextDoc =
       params.mode === "merge"
         ? {
             ...diagram.document,
             tables: [...diagram.document.tables, ...parsedDoc.tables],
-            references: [...diagram.document.references, ...parsedDoc.references],
+            references: [
+              ...diagram.document.references,
+              ...parsedDoc.references,
+            ],
             enums: [...diagram.document.enums, ...parsedDoc.enums],
           }
-        : {
-            ...parsedDoc,
-            notes: diagram.document.notes,
-            areas: diagram.document.areas,
-            views: diagram.document.views,
-          };
+        : inferredFormat === "json"
+          ? parsedDoc
+          : {
+              ...parsedDoc,
+              notes: diagram.document.notes,
+              areas: diagram.document.areas,
+              views: diagram.document.views,
+            };
 
     const updated = this.diagramService.saveSnapshot({
       id: diagram.id,
@@ -461,6 +834,8 @@ export class GitHubSyncApplicationService {
     return {
       diagramId: updated.id,
       revision: updated.revision,
+      format: inferredFormat,
+      filePath,
       tableCount: updated.document.tables.length,
       relationshipCount: updated.document.references.length,
       sourceSha: remoteFile.sha,

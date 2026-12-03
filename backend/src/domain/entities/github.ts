@@ -3,6 +3,38 @@ import { z } from "zod";
 export const GitHubSchemaFormatSchema = z.enum(["sql", "dbml", "both"]);
 export type GitHubSchemaFormat = z.infer<typeof GitHubSchemaFormatSchema>;
 
+export const GitHubExportFormatSchema = z.enum(["sql", "dbml", "json", "mermaid"]);
+export type GitHubExportFormat = z.infer<typeof GitHubExportFormatSchema>;
+
+export function resolveGitHubExportFormats(
+  formats: GitHubExportFormat[] | null | undefined,
+  legacyFormat?: GitHubSchemaFormat | null,
+): GitHubExportFormat[] {
+  if (Array.isArray(formats) && formats.length > 0) {
+    const unique = Array.from(
+      new Set(
+        formats.filter((f): f is GitHubExportFormat =>
+          GitHubExportFormatSchema.safeParse(f).success,
+        ),
+      ),
+    );
+    if (unique.length > 0) return unique;
+  }
+  if (legacyFormat === "both") return ["sql", "dbml"];
+  if (legacyFormat === "dbml") return ["dbml"];
+  return ["sql"];
+}
+
+export function deriveLegacyGitHubFormat(
+  formats: GitHubExportFormat[],
+): GitHubSchemaFormat {
+  const hasSql = formats.includes("sql");
+  const hasDbml = formats.includes("dbml");
+  if (hasSql && hasDbml) return "both";
+  if (hasDbml && !hasSql) return "dbml";
+  return "sql";
+}
+
 export interface WorkspaceGitHubConnectionRecord {
   workspaceId: string;
   apiBaseUrl: string;
@@ -28,6 +60,8 @@ export interface DiagramGitHubLink {
   branch: string;
   filePath: string;
   format: GitHubSchemaFormat;
+  formats: GitHubExportFormat[];
+  includeVersionSnapshots: boolean;
   lastCommitSha: string | null;
   lastSyncedAt: string | null;
   updatedAt: string;
@@ -53,7 +87,9 @@ export interface IGitHubPersistenceRepository {
     repoName: string;
     branch: string;
     filePath: string;
-    format: GitHubSchemaFormat;
+    format?: GitHubSchemaFormat;
+    formats?: GitHubExportFormat[];
+    includeVersionSnapshots?: boolean;
     lastCommitSha?: string | null;
     lastSyncedAt?: string | null;
   }): DiagramGitHubLink;

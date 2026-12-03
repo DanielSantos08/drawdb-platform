@@ -136,19 +136,64 @@ export interface DiagramCustomType {
   comment: string;
 }
 
+export const ViewJoinTypeSchema = z.enum(["INNER", "LEFT", "RIGHT", "FULL"]);
+export type ViewJoinType = z.infer<typeof ViewJoinTypeSchema>;
+
+export const ViewConditionOperatorSchema = z.enum([
+  "=",
+  "<>",
+  ">",
+  ">=",
+  "<",
+  "<=",
+  "LIKE",
+  "IN",
+  "IS NULL",
+  "IS NOT NULL",
+]);
+export type ViewConditionOperator = z.infer<typeof ViewConditionOperatorSchema>;
+
+export interface DiagramViewJoin {
+  id: string;
+  type: ViewJoinType;
+  tableId: string | null;
+  on: {
+    leftTableId: string;
+    leftFieldId: string;
+    rightFieldId: string;
+  } | null;
+}
+
+export interface DiagramViewColumn {
+  id: string;
+  tableId: string | null;
+  fieldId: string | null;
+  alias: string;
+}
+
+export interface DiagramViewCondition {
+  id: string;
+  connector: "AND" | "OR";
+  tableId: string | null;
+  fieldId: string | null;
+  operator: ViewConditionOperator;
+  value: string;
+}
+
 export interface DiagramView {
   id: string;
   name: string;
   x: number;
   y: number;
   baseTableId: string | null;
-  joins: unknown[];
-  columns: unknown[];
-  conditions: unknown[];
+  joins: DiagramViewJoin[];
+  columns: DiagramViewColumn[];
+  conditions: DiagramViewCondition[];
   comment: string;
   materialized: boolean;
   color: string;
   locked: boolean;
+  width?: number;
 }
 
 export interface DiagramDocument {
@@ -213,6 +258,22 @@ export type RevisionSource =
   | "import"
   | "manual-version";
 
+export interface RevisionGitHubMetadata {
+  repoOwner: string;
+  repoName: string;
+  branch: string;
+  commitSha: string;
+  commitUrl?: string | null;
+  prNumber?: number | null;
+  prUrl?: string | null;
+  filesWritten: string[];
+  syncedAt: string;
+}
+
+export interface DiagramRevisionMetadata {
+  github?: RevisionGitHubMetadata;
+}
+
 export interface DiagramRevision {
   revisionId: string;
   diagramId: string;
@@ -222,6 +283,7 @@ export interface DiagramRevision {
   summary: string;
   source: RevisionSource;
   actor: ActorIdentity | null;
+  metadata?: DiagramRevisionMetadata | null;
   document: DiagramDocument;
   createdAt: string;
 }
@@ -235,6 +297,7 @@ export interface DiagramRevisionMeta {
   summary: string;
   source: RevisionSource;
   actor: ActorIdentity | null;
+  metadata?: DiagramRevisionMetadata | null;
   tableCount: number;
   relationshipCount: number;
   createdAt: string;

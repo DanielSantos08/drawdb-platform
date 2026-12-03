@@ -12,6 +12,7 @@ import {
   type DiagramRecord,
   type DiagramRevision,
   type DiagramRevisionMeta,
+  type DiagramRevisionMetadata,
   type DiagramSummary,
   type RevisionKind,
   type RevisionSource,
@@ -436,6 +437,18 @@ export class DiagramApplicationService {
       throw new RevisionNotFoundError(diagramId, revisionId);
     }
     return rev;
+  }
+
+  attachRevisionMetadata(
+    diagramId: string,
+    revisionId: string,
+    metadata: DiagramRevisionMetadata,
+  ): DiagramRevisionMeta | null {
+    return this.revisionRepo.updateRevisionMetadata(
+      diagramId,
+      revisionId,
+      metadata,
+    );
   }
 
   restoreRevision(params: {

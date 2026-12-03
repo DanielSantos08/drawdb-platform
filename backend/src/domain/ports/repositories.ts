@@ -5,6 +5,7 @@ import type {
   DiagramRecord,
   DiagramRevision,
   DiagramRevisionMeta,
+  DiagramRevisionMetadata,
   DiagramSummary,
   RevisionKind,
   RevisionSource,
@@ -50,6 +51,7 @@ export interface CreateRevisionParams {
   summary: string;
   source: RevisionSource;
   actor: ActorIdentity | null;
+  metadata?: DiagramRevisionMetadata | null;
   document: DiagramDocument;
 }
 
@@ -61,6 +63,11 @@ export interface IRevisionRepository {
     kind?: RevisionKind,
   ): DiagramRevisionMeta[];
   findRevision(diagramId: string, revisionId: string): DiagramRevision | null;
+  updateRevisionMetadata(
+    diagramId: string,
+    revisionId: string,
+    metadata: DiagramRevisionMetadata,
+  ): DiagramRevisionMeta | null;
 }
 
 export interface IDomainEventBus {
