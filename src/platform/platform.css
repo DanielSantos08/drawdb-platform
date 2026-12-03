@@ -1,0 +1,183 @@
+/*
+ * Platform responsive utilities using standard mobile-first min-width media queries.
+ * Isolated from upstream tailwind.config.js (which defines sm/md/lg/2xl as max-width).
+ */
+
+.ddb-sidebar-desktop {
+  display: none;
+}
+
+.ddb-mobile-header {
+  display: flex;
+}
+
+.ddb-main-pad {
+  padding: 1.25rem 1rem;
+}
+
+.ddb-auth-split {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.ddb-auth-aside {
+  display: none;
+}
+
+.ddb-auth-mobile-brand {
+  display: flex;
+  visibility: visible;
+}
+
+.ddb-auth-main-pad {
+  padding: 1.5rem;
+}
+
+.ddb-auth-card-pad {
+  padding: 1.5rem;
+}
+
+.ddb-grid-diagrams {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+.ddb-grid-templates {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+.ddb-grid-2col-sm,
+.ddb-grid-2col-md,
+.ddb-grid-2col-xl,
+.ddb-grid-apikeys {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.ddb-row-sm,
+.ddb-row-sm-center {
+  display: flex;
+  flex-direction: column;
+}
+
+.ddb-hide-below-md,
+.ddb-hide-below-lg,
+.ddb-hdr-full {
+  display: none;
+}
+
+.ddb-hdr-compact {
+  display: inline;
+}
+
+@media (min-width: 640px) {
+  .ddb-main-pad {
+    padding: 1.5rem;
+  }
+
+  .ddb-auth-main-pad {
+    padding: 2.5rem;
+  }
+
+  .ddb-auth-card-pad {
+    padding: 2rem;
+  }
+
+  .ddb-grid-diagrams {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ddb-grid-2col-sm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ddb-row-sm {
+    flex-direction: row;
+  }
+
+  .ddb-row-sm-center {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+@media (min-width: 768px) {
+  .ddb-grid-templates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ddb-grid-2col-md {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ddb-hide-below-md {
+    display: inline;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ddb-sidebar-desktop {
+    display: block;
+  }
+
+  .ddb-mobile-header {
+    display: none;
+  }
+
+  .ddb-main-pad {
+    padding: 1.75rem 2rem;
+  }
+
+  .ddb-auth-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ddb-auth-aside {
+    display: flex;
+  }
+
+  .ddb-auth-mobile-brand {
+    visibility: hidden;
+  }
+
+  .ddb-grid-diagrams {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ddb-hide-below-lg {
+    display: inline;
+  }
+}
+
+@media (min-width: 1200px) {
+  .ddb-grid-2col-xl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ddb-grid-apikeys {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .ddb-grid-diagrams {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ddb-grid-templates {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1360px) {
+  .ddb-hdr-full {
+    display: inline;
+  }
+
+  .ddb-hdr-compact {
+    display: none;
+  }
+}

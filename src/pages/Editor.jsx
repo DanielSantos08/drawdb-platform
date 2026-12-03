@@ -6,18 +6,21 @@ import SelectContextProvider from "../context/SelectContext";
 import AreasContextProvider from "../context/AreasContext";
 import NotesContextProvider from "../context/NotesContext";
 import TypesContextProvider from "../context/TypesContext";
-import SettingsContextProvider from "../context/SettingsContext";
 import SaveStateContextProvider from "../context/SaveStateContext";
 import EnumsContextProvider from "../context/EnumsContext";
 import ViewsContextProvider from "../context/ViewsContext";
 import WorkSpace from "../components/Workspace";
 import { useThemedPage } from "../hooks";
+import {
+  PlatformRootProvider,
+  PlatformStateBridge,
+} from "../platform/PlatformProvider";
 
 export default function Editor() {
   useThemedPage();
 
   return (
-    <SettingsContextProvider>
+    <PlatformRootProvider>
       <LayoutContextProvider>
         <TransformContextProvider>
           <UndoRedoContextProvider>
@@ -29,6 +32,7 @@ export default function Editor() {
                       <ViewsContextProvider>
                         <TablesContextProvider>
                           <SaveStateContextProvider>
+                            <PlatformStateBridge />
                             <WorkSpace />
                           </SaveStateContextProvider>
                         </TablesContextProvider>
@@ -41,6 +45,6 @@ export default function Editor() {
           </UndoRedoContextProvider>
         </TransformContextProvider>
       </LayoutContextProvider>
-    </SettingsContextProvider>
+    </PlatformRootProvider>
   );
 }
