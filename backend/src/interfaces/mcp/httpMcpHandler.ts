@@ -61,7 +61,7 @@ function authenticateMcpRequest(
 export function createHttpMcpRouter(
   deps: Pick<
     CreateMcpServerDependencies,
-    "diagramService" | "schemaMutationService"
+    "diagramService" | "schemaMutationService" | "githubService"
   > & {
     identityService: IdentityApplicationService;
     workspaceService: WorkspaceApplicationService;
@@ -111,6 +111,8 @@ export function createHttpMcpRouter(
     const mcpServer = createDrawDbMcpServer({
       diagramService: deps.diagramService,
       schemaMutationService: deps.schemaMutationService,
+      githubService: deps.githubService,
+      principal,
       publicBaseUrl,
       canMutate,
       ...(defaultWorkspaceId ? { defaultWorkspaceId } : {}),

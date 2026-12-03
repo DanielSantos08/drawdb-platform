@@ -1,15 +1,22 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { DiagramApplicationService } from "../../application/DiagramApplicationService.js";
+import type { GitHubSyncApplicationService } from "../../application/GitHubSyncApplicationService.js";
 import type { SchemaMutationService } from "../../application/SchemaMutationService.js";
 import {
   CardinalitySchema,
   DatabaseDialectSchema,
   ReferentialActionSchema,
+  ViewConditionOperatorSchema,
+  ViewJoinTypeSchema,
   type ActorIdentity,
 } from "../../domain/entities/diagram.js";
-import type { User } from "../../domain/entities/security.js";
-import { ForbiddenError } from "../../domain/errors.js";
+import { GitHubExportFormatSchema } from "../../domain/entities/github.js";
+import type {
+  AuthenticatedPrincipal,
+  User,
+} from "../../domain/entities/security.js";
+import { DomainError, ForbiddenError } from "../../domain/errors.js";
 
 const ColumnInputSchema = z.object({
   name: z.string().min(1).describe("Column name, e.g. user_id"),
@@ -58,6 +65,8 @@ function errorResponse(err: unknown) {
 export interface CreateMcpServerDependencies {
   diagramService: DiagramApplicationService;
   schemaMutationService: SchemaMutationService;
+  githubService?: GitHubSyncApplicationService;
+  principal?: AuthenticatedPrincipal;
   actorUser?: User;
   canMutate?: boolean;
   agentName?: string;
@@ -222,11 +231,11 @@ export function createDrawDbMcpServer(
     "export_schema",
     {
       description:
-        "Export a diagram into executable SQL DDL, DBML, or Mermaid erDiagram syntax.",
+        "Export a diagram into executable SQL DDL, DBML, Mermaid erDiagram, or lossless drawDB JSON.",
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
         format: z
-          .enum(["sql", "dbml", "mermaid"])
+          .enum(["sql", "dbml", "mermaid", "json"])
           .default("sql")
           .describe("Export target format"),
         dialect: DatabaseDialectSchema.optional().describe(
@@ -249,16 +258,24 @@ export function createDrawDbMcpServer(
     "list_revisions",
     {
       description:
-        "List version history checkpoints for a diagram (showing revision numbers, authors, and summaries).",
+        "List version history checkpoints or automatic change entries for a diagram.",
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
         limit: z.number().int().min(1).max(100).optional(),
+        kind: z
+          .enum(["version", "change"])
+          .optional()
+          .describe("Optional filter: 'version' (manual releases) or 'change' (auto log)"),
       },
     },
-    async ({ diagramId, limit }) => {
+    async ({ diagramId, limit, kind }) => {
       try {
         assertRead(diagramId);
-        const revisions = diagramService.listRevisions(diagramId, limit ?? 25);
+        const revisions = diagramService.listRevisions(
+          diagramId,
+          limit ?? 25,
+          kind,
+        );
         return jsonResponse({ diagramId, count: revisions.length, revisions });
       } catch (err) {
         return errorResponse(err);
@@ -335,14 +352,14 @@ export function createDrawDbMcpServer(
     "import_schema",
     {
       description:
-        "Import raw SQL DDL or DBML markup into a diagram (either replacing existing tables or merging into them), automatically computing a clean non-overlapping layout and broadcasting live to connected browsers.",
+        "Import raw SQL DDL, DBML markup, or lossless drawDB JSON into a diagram (replacing or merging), automatically computing a clean layout for SQL/DBML and broadcasting live to connected browsers.",
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
-        format: z.enum(["sql", "dbml"]).describe("Input source language"),
+        format: z.enum(["sql", "dbml", "json"]).describe("Input source language"),
         sourceCode: z
           .string()
           .min(1)
-          .describe("Complete SQL DDL statements or DBML code"),
+          .describe("Complete SQL DDL statements, DBML code, or drawDB JSON"),
         dialect: DatabaseDialectSchema.optional().describe(
           "SQL dialect when format is 'sql'",
         ),
@@ -797,6 +814,899 @@ export function createDrawDbMcpServer(
           diagramId: updated.id,
           revision: updated.revision,
           notesCount: updated.document.notes.length,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // GOVERNANCE, INDEXING, SUBJECT AREAS, VERSIONING & GITHUB GITOPS TOOLS
+  // ---------------------------------------------------------------------------
+
+  server.registerTool(
+    "analyze_schema_quality",
+    {
+      description:
+        "Audit a diagram for database modeling best practices: missing primary keys, nullable PKs, unindexed foreign keys, FK type mismatches, naming consistency, orphan tables, and audit timestamps. Returns a 0-100 score, grade, and actionable findings.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+      },
+    },
+    async ({ diagramId }) => {
+      try {
+        assertRead(diagramId);
+        return jsonResponse(schemaMutationService.analyzeSchemaQuality(diagramId));
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "add_index",
+    {
+      description:
+        "Add a single-column or composite database index to a table (e.g. for foreign keys or query performance).",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        table: z.string().describe("Table name or ID"),
+        columns: z
+          .array(z.string().min(1))
+          .min(1)
+          .describe("Ordered list of column names in the index"),
+        name: z.string().optional().describe("Optional custom index name"),
+        unique: z.boolean().optional().describe("True for a UNIQUE index"),
+      },
+    },
+    async ({ diagramId, table, columns, name, unique }) => {
+      try {
+        assertWrite(diagramId);
+        const { record, index } = schemaMutationService.addIndex({
+          diagramId,
+          table,
+          columns,
+          name,
+          unique,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: record.id,
+          revision: record.revision,
+          index,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_index",
+    {
+      description: "Delete an index from a table by its name or ID.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        table: z.string().describe("Table name or ID"),
+        index: z.string().describe("Index name or ID"),
+      },
+    },
+    async ({ diagramId, table, index }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.deleteIndex({
+          diagramId,
+          table,
+          indexNameOrId: index,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_subject_area",
+    {
+      description:
+        "Create a colored visual subject area enclosing related tables on the canvas to organize domain boundaries.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        name: z.string().min(1).describe("Subject area / bounded context name"),
+        tables: z
+          .array(z.string())
+          .optional()
+          .describe("Optional table names to automatically compute the bounding box around"),
+        color: z.string().optional().describe("Hex color, e.g. #3b82f6"),
+        x: z.number().optional(),
+        y: z.number().optional(),
+        width: z.number().optional(),
+        height: z.number().optional(),
+      },
+    },
+    async ({ diagramId, name, tables, color, x, y, width, height }) => {
+      try {
+        assertWrite(diagramId);
+        const { record, area } = schemaMutationService.createSubjectArea({
+          diagramId,
+          name,
+          tables,
+          color,
+          x,
+          y,
+          width,
+          height,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: record.id,
+          revision: record.revision,
+          area,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_diagram_metadata",
+    {
+      description: "Rename a diagram or update its description.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        name: z.string().min(1).max(200).optional(),
+        description: z.string().max(500).optional(),
+      },
+    },
+    async ({ diagramId, name, description }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.updateDiagramMetadata({
+          diagramId,
+          name,
+          description,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          name: updated.name,
+          description: updated.description,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_versions",
+    {
+      description:
+        "List numbered manual Versions (v1, v2, ...) saved for a diagram, including release summaries and GitHub PR/commit sync metadata.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        limit: z.number().int().min(1).max(100).optional(),
+      },
+    },
+    async ({ diagramId, limit }) => {
+      try {
+        assertRead(diagramId);
+        const versions = diagramService.listRevisions(
+          diagramId,
+          limit ?? 30,
+          "version",
+        );
+        return jsonResponse({ diagramId, count: versions.length, versions });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_version",
+    {
+      description:
+        "Create a numbered manual Version checkpoint (v1, v2, ...) from the current live diagram snapshot and broadcast it to connected editors.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        summary: z
+          .string()
+          .max(240)
+          .optional()
+          .describe("Short changelog / release description"),
+      },
+    },
+    async ({ diagramId, summary }) => {
+      try {
+        assertWrite(diagramId);
+        const { record, version } = diagramService.createVersion({
+          diagramId,
+          summary,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: record.id,
+          latestVersion: record.latestVersion,
+          version: {
+            revisionId: version.revisionId,
+            versionNumber: version.versionNumber,
+            summary: version.summary,
+            createdAt: version.createdAt,
+          },
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  const requireGitHubService = () => {
+    if (!deps.githubService) {
+      throw new DomainError(
+        "GitHub GitOps tools require the HTTP MCP server with GitHub integration enabled.",
+        "GITHUB_UNAVAILABLE",
+        400,
+      );
+    }
+    return {
+      githubService: deps.githubService,
+      principal: deps.principal ?? ({ kind: "anonymous" } as AuthenticatedPrincipal),
+    };
+  };
+
+  server.registerTool(
+    "get_github_status",
+    {
+      description:
+        "Inspect workspace GitHub connection status and the linked repository, branch, path, formats, and last sync commit for a diagram.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+      },
+    },
+    async ({ diagramId }) => {
+      try {
+        assertRead(diagramId);
+        const { githubService, principal } = requireGitHubService();
+        const record = diagramService.getDiagramOrThrow(diagramId);
+        const workspaceConnection = record.workspaceId
+          ? githubService.getWorkspaceConnection(principal, record.workspaceId)
+          : null;
+        const link = githubService.getDiagramLink(principal, diagramId);
+        return jsonResponse({ diagramId, workspaceConnection, link });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "link_github_repository",
+    {
+      description:
+        "Link a diagram to a GitHub repository, branch, target directory/file path, and export formats (sql, dbml, json, mermaid).",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        repoOwner: z.string().min(1),
+        repoName: z.string().min(1),
+        branch: z.string().default("main"),
+        filePath: z
+          .string()
+          .default("schemas/schema")
+          .describe("Directory path (e.g. schemas/core) or file path (e.g. schema/schema.sql)"),
+        formats: z
+          .array(GitHubExportFormatSchema)
+          .min(1)
+          .max(4)
+          .optional()
+          .describe("One or more export formats: sql, dbml, json, mermaid"),
+        includeVersionSnapshots: z
+          .boolean()
+          .optional()
+          .describe("When pushing manual versions, also archive under versions/vN/"),
+      },
+    },
+    async ({
+      diagramId,
+      repoOwner,
+      repoName,
+      branch,
+      filePath,
+      formats,
+      includeVersionSnapshots,
+    }) => {
+      try {
+        assertWrite(diagramId);
+        const { githubService, principal } = requireGitHubService();
+        const link = githubService.linkDiagram(principal, diagramId, {
+          repoOwner,
+          repoName,
+          branch,
+          filePath,
+          formats,
+          includeVersionSnapshots,
+        });
+        return jsonResponse({ diagramId, link });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "push_to_github",
+    {
+      description:
+        "Push a diagram (or a specific manual Version) to its linked GitHub repository via Pull Request or Direct Commit in one or more formats (sql, dbml, json, mermaid), optionally creating a new manual version and archiving versions/vN/ first.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        mode: z
+          .enum(["commit", "pull_request"])
+          .default("pull_request")
+          .describe("Push mode"),
+        commitMessage: z.string().optional(),
+        branch: z.string().optional(),
+        prBranch: z.string().optional(),
+        prTitle: z.string().optional(),
+        revisionId: z
+          .string()
+          .optional()
+          .describe("Optional revisionId of an existing manual version to push"),
+        createVersionSummary: z
+          .string()
+          .optional()
+          .describe("If set, creates a new manual Version first and pushes + archives it"),
+        formats: z.array(GitHubExportFormatSchema).min(1).max(4).optional(),
+        includeVersionSnapshots: z.boolean().optional(),
+      },
+    },
+    async ({
+      diagramId,
+      mode,
+      commitMessage,
+      branch,
+      prBranch,
+      prTitle,
+      revisionId,
+      createVersionSummary,
+      formats,
+      includeVersionSnapshots,
+    }) => {
+      try {
+        assertWrite(diagramId);
+        const { githubService, principal } = requireGitHubService();
+        let targetRevisionId = revisionId;
+        if (!targetRevisionId && createVersionSummary?.trim()) {
+          const { version } = diagramService.createVersion({
+            diagramId,
+            summary: createVersionSummary.trim(),
+            actor,
+          });
+          targetRevisionId = version.revisionId;
+        }
+        const pushed = await githubService.pushDiagram(principal, diagramId, {
+          mode,
+          commitMessage,
+          branch,
+          prBranch,
+          prTitle,
+          revisionId: targetRevisionId,
+          formats,
+          includeVersionSnapshots,
+        });
+        return jsonResponse({ diagramId, ...pushed });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "pull_from_github",
+    {
+      description:
+        "Pull a SQL, DBML, or lossless drawDB JSON schema file from the linked GitHub repository into a diagram and broadcast the update live.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        branch: z.string().optional(),
+        filePath: z.string().optional(),
+        format: z.enum(["sql", "dbml", "json"]).optional(),
+        mode: z.enum(["replace", "merge"]).default("replace"),
+      },
+    },
+    async ({ diagramId, branch, filePath, format, mode }) => {
+      try {
+        assertWrite(diagramId);
+        const { githubService, principal } = requireGitHubService();
+        const pulled = await githubService.pullDiagram(principal, diagramId, {
+          branch,
+          filePath,
+          format,
+          mode,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse(pulled);
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // FULL NATIVE DER PARITY: VIEWS, RELATIONSHIPS, AREAS, NOTES, TYPES, ENUMS, SQL HEADER
+  // ---------------------------------------------------------------------------
+
+  const ViewJoinInputSchema = z.object({
+    type: ViewJoinTypeSchema.default("INNER"),
+    table: z.string().min(1).describe("Joined table name or ID"),
+    leftTable: z.string().optional().describe("Left table in ON clause (optional)"),
+    leftColumn: z.string().optional().describe("Left column in ON clause (optional)"),
+    rightColumn: z.string().optional().describe("Right column in joined table (optional)"),
+  });
+
+  const ViewOutputColumnInputSchema = z.object({
+    table: z.string().min(1).describe("Source table name or ID"),
+    column: z.string().min(1).describe("Source column name or ID"),
+    alias: z.string().optional().describe("Optional column alias (AS ...)"),
+  });
+
+  const ViewConditionInputSchema = z.object({
+    connector: z.enum(["AND", "OR"]).default("AND"),
+    table: z.string().min(1),
+    column: z.string().min(1),
+    operator: ViewConditionOperatorSchema,
+    value: z.string().optional(),
+  });
+
+  server.registerTool(
+    "create_view",
+    {
+      description:
+        "Create a native SQL View (or Materialized View) in the drawDB Views tab — ALWAYS use this for Views instead of create_table. Automatically resolves table/column names and infers FK join ON clauses when omitted.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        name: z.string().min(1).describe("View name, e.g. vw_order_summary"),
+        baseTable: z.string().min(1).describe("Base FROM table name or ID"),
+        materialized: z.boolean().optional(),
+        joins: z.array(ViewJoinInputSchema).optional(),
+        columns: z.array(ViewOutputColumnInputSchema).optional(),
+        conditions: z.array(ViewConditionInputSchema).optional(),
+        comment: z.string().optional(),
+        color: z.string().optional(),
+        x: z.number().optional(),
+        y: z.number().optional(),
+      },
+    },
+    async ({
+      diagramId,
+      name,
+      baseTable,
+      materialized,
+      joins,
+      columns,
+      conditions,
+      comment,
+      color,
+      x,
+      y,
+    }) => {
+      try {
+        assertWrite(diagramId);
+        const { record, view } = schemaMutationService.createView({
+          diagramId,
+          name,
+          baseTable,
+          materialized,
+          joins,
+          columns,
+          conditions,
+          comment,
+          color,
+          x,
+          y,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: record.id,
+          revision: record.revision,
+          view,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_view",
+    {
+      description:
+        "Update a native SQL View's name, baseTable, materialized flag, joins, output columns, WHERE conditions, comment, or color.",
+      inputSchema: {
+        diagramId: z.string(),
+        view: z.string().describe("Existing view name or ID"),
+        newName: z.string().optional(),
+        baseTable: z.string().optional(),
+        materialized: z.boolean().optional(),
+        joins: z.array(ViewJoinInputSchema).optional(),
+        columns: z.array(ViewOutputColumnInputSchema).optional(),
+        conditions: z.array(ViewConditionInputSchema).optional(),
+        comment: z.string().optional(),
+        color: z.string().optional(),
+      },
+    },
+    async ({
+      diagramId,
+      view,
+      newName,
+      baseTable,
+      materialized,
+      joins,
+      columns,
+      conditions,
+      comment,
+      color,
+    }) => {
+      try {
+        assertWrite(diagramId);
+        const { record, view: updated } = schemaMutationService.updateView({
+          diagramId,
+          view,
+          newName,
+          baseTable,
+          materialized,
+          joins,
+          columns,
+          conditions,
+          comment,
+          color,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: record.id,
+          revision: record.revision,
+          view: updated,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_view",
+    {
+      description: "Delete a SQL View by name or ID.",
+      inputSchema: {
+        diagramId: z.string(),
+        view: z.string().describe("View name or ID"),
+      },
+    },
+    async ({ diagramId, view }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.deleteView({
+          diagramId,
+          view,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+          remainingViews: updated.document.views.length,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_relationship",
+    {
+      description:
+        "Update a relationship's constraint name, cardinality, or ON DELETE / ON UPDATE actions.",
+      inputSchema: {
+        diagramId: z.string(),
+        relationship: z.string().describe("Relationship name or ID"),
+        name: z.string().optional(),
+        cardinality: CardinalitySchema.optional(),
+        onDelete: ReferentialActionSchema.optional(),
+        onUpdate: ReferentialActionSchema.optional(),
+      },
+    },
+    async ({ diagramId, relationship, name, cardinality, onDelete, onUpdate }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.updateRelationship({
+          diagramId,
+          relationship,
+          name,
+          cardinality,
+          onDelete,
+          onUpdate,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_subject_area",
+    {
+      description: "Rename, recolor, or resize an existing subject area.",
+      inputSchema: {
+        diagramId: z.string(),
+        area: z.string().describe("Subject area name or ID"),
+        newName: z.string().optional(),
+        tables: z.array(z.string()).optional(),
+        color: z.string().optional(),
+        x: z.number().optional(),
+        y: z.number().optional(),
+        width: z.number().optional(),
+        height: z.number().optional(),
+      },
+    },
+    async ({ diagramId, area, newName, tables, color, x, y, width, height }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.updateSubjectArea({
+          diagramId,
+          area,
+          newName,
+          tables,
+          color,
+          x,
+          y,
+          width,
+          height,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_subject_area",
+    {
+      description: "Delete a subject area by name or ID.",
+      inputSchema: {
+        diagramId: z.string(),
+        area: z.string().describe("Subject area name or ID"),
+      },
+    },
+    async ({ diagramId, area }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.deleteSubjectArea({
+          diagramId,
+          area,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_diagram_note",
+    {
+      description: "Update an existing sticky note's title, content, or color.",
+      inputSchema: {
+        diagramId: z.string(),
+        note: z.string().describe("Note title or ID"),
+        title: z.string().optional(),
+        content: z.string().optional(),
+        color: z.string().optional(),
+      },
+    },
+    async ({ diagramId, note, title, content, color }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.updateNote({
+          diagramId,
+          note,
+          title,
+          content,
+          color,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_diagram_note",
+    {
+      description: "Delete a sticky note from the canvas by title or ID.",
+      inputSchema: {
+        diagramId: z.string(),
+        note: z.string().describe("Note title or ID"),
+      },
+    },
+    async ({ diagramId, note }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.deleteNote({
+          diagramId,
+          note,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "upsert_custom_type",
+    {
+      description:
+        "Create or update a composite Custom Type in the Types tab (e.g. PostgreSQL CREATE TYPE address AS (...)).",
+      inputSchema: {
+        diagramId: z.string(),
+        name: z.string().min(1),
+        fields: z
+          .array(
+            z.object({
+              name: z.string().min(1),
+              type: z.string().min(1),
+              size: z.union([z.number(), z.string()]).optional(),
+            }),
+          )
+          .min(1),
+        comment: z.string().optional(),
+      },
+    },
+    async ({ diagramId, name, fields, comment }) => {
+      try {
+        assertWrite(diagramId);
+        const { record, customType } = schemaMutationService.upsertCustomType({
+          diagramId,
+          name,
+          fields,
+          comment,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: record.id,
+          revision: record.revision,
+          customType,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_custom_type",
+    {
+      description: "Delete a composite Custom Type by name or ID.",
+      inputSchema: {
+        diagramId: z.string(),
+        name: z.string().min(1),
+      },
+    },
+    async ({ diagramId, name }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.deleteCustomType({
+          diagramId,
+          name,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_enum",
+    {
+      description: "Delete a database ENUM definition by name or ID.",
+      inputSchema: {
+        diagramId: z.string(),
+        name: z.string().min(1),
+      },
+    },
+    async ({ diagramId, name }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.deleteEnum({
+          diagramId,
+          name,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+        });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "set_sql_header",
+    {
+      description:
+        "Set or clear the diagram's SQL Header preamble (e.g. CREATE EXTENSION, CREATE SCHEMA, SET search_path).",
+      inputSchema: {
+        diagramId: z.string(),
+        sqlHeader: z.string().describe("SQL header preamble text (empty string clears it)"),
+      },
+    },
+    async ({ diagramId, sqlHeader }) => {
+      try {
+        assertWrite(diagramId);
+        const updated = schemaMutationService.setSqlHeader({
+          diagramId,
+          sqlHeader,
+          actor,
+        });
+        await notifyExternal(diagramId);
+        return jsonResponse({
+          diagramId: updated.id,
+          revision: updated.revision,
+          sqlHeaderLength: updated.document.sqlHeader.length,
         });
       } catch (err) {
         return errorResponse(err);

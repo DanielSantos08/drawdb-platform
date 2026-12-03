@@ -77,18 +77,19 @@ export async function createPlatformServer(
           .filter(Boolean)
       : []);
 
-  const sqlite = openSqliteConnection({ databasePath: options.databasePath });
-  const isMemoryDb =
-    (options.databasePath ?? process.env.DATABASE_PATH) === ":memory:";
+  const rawDatabasePath = options.databasePath ?? process.env.DATABASE_PATH;
+  const sqlite = openSqliteConnection({ databasePath: rawDatabasePath });
+  const isMemoryDb = rawDatabasePath === ":memory:";
+  const vaultKeyDir =
+    rawDatabasePath && !isMemoryDb
+      ? path.dirname(path.resolve(rawDatabasePath))
+      : path.resolve(process.cwd(), "data");
   const secretVault = new SecretVault({
     masterKey: options.masterKey,
     ...(isMemoryDb
       ? {}
       : {
-          keyFilePath: path.resolve(
-            process.cwd(),
-            "data/.platform-master.key",
-          ),
+          keyFilePath: path.join(vaultKeyDir, ".platform-master.key"),
         }),
   });
 
@@ -152,6 +153,8 @@ export async function createPlatformServer(
     schemaMutationService,
     codec,
     secretVault,
+    diagramService,
+    githubService,
   );
   const roomService = new CollaborationRoomService();
 
@@ -309,6 +312,7 @@ export async function createPlatformServer(
     createHttpMcpRouter({
       diagramService,
       schemaMutationService,
+      githubService,
       identityService,
       workspaceService,
       authorizationService,
