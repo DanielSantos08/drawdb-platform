@@ -384,6 +384,54 @@ describe("Task 4 Validation Gate: Bidirectional GitHub Sync (Encrypted Credentia
         2,
       );
 
+      // 6. Create manual Version v1, push that version to GitHub, and verify metadata_json persistence
+      const verRes = await fetch(
+        `${baseUrl}/api/v1/diagrams/${diag.diagramId}/versions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+          body: JSON.stringify({ summary: "Orders v1 release" }),
+        },
+      );
+      assert.equal(verRes.status, 201);
+      const verCreated = (await verRes.json()) as {
+        version: { revisionId: string; versionNumber: number };
+      };
+      assert.equal(verCreated.version.versionNumber, 1);
+
+      const verPushRes = await fetch(
+        `${baseUrl}/api/v1/diagrams/${diag.diagramId}/github/push`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+          body: JSON.stringify({
+            mode: "pull_request",
+            revisionId: verCreated.version.revisionId,
+          }),
+        },
+      );
+      assert.equal(verPushRes.status, 200);
+
+      const versionsList = (await (
+        await fetch(
+          `${baseUrl}/api/v1/diagrams/${diag.diagramId}/revisions?kind=version`,
+          { headers: { Cookie: ownerCookie } },
+        )
+      ).json()) as {
+        items: Array<{
+          revisionId: string;
+          metadata?: {
+            github?: { repoOwner: string; repoName: string; prNumber?: number };
+          };
+        }>;
+      };
+      const syncedVer = versionsList.items.find(
+        (i) => i.revisionId === verCreated.version.revisionId,
+      );
+      assert.equal(syncedVer?.metadata?.github?.repoOwner, "acme");
+      assert.equal(syncedVer?.metadata?.github?.repoName, "core-db");
+      assert.ok(syncedVer?.metadata?.github?.prNumber);
+
       ws.close();
     } finally {
       await server.close();
