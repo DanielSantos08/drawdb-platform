@@ -34,3 +34,13 @@ docker-compose.yml
 
 # Ignore OS-specific files
 .DS_Store
+
+# Ignore local databases and nested build artifacts
+data
+backend/data
+backend/dist
+backend/node_modules
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.git

@@ -1,16 +1,34 @@
 services:
-  drawdb:
-    image: node:20-alpine
-    container_name: drawdb
+  drawdb-platform:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: drawdb-platform
+    restart: unless-stopped
     ports:
-      - 5173:5173
-    working_dir: /var/www/html
+      - "${PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      - DATABASE_PATH=/app/data/drawdb-platform.sqlite
+      # Authentication & Security
+      - AUTH_REQUIRED=${AUTH_REQUIRED:-true}
+      - ALLOW_PUBLIC_SIGNUP=${ALLOW_PUBLIC_SIGNUP:-true}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
+      - MASTER_KEY=${MASTER_KEY:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-}
+      - TRUST_PROXY=${TRUST_PROXY:-false}
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      # Optional static fallback key for MCP (personal ddb_live_... keys are recommended)
+      - MCP_API_KEY=${MCP_API_KEY:-}
+      # Optional instance-wide fallback AI Provider (can also be configured per Workspace in the UI)
+      - AI_PROVIDER=${AI_PROVIDER:-openai_compatible}
+      - AI_BASE_URL=${AI_BASE_URL:-}
+      - AI_MODEL=${AI_MODEL:-}
+      - AI_API_KEY=${AI_API_KEY:-}
     volumes:
-      - ./:/var/www/html
-    command: sh -c "npm install && npm run dev -- --host"
-    networks:
-      - default
+      - drawdb_data:/app/data
 
-networks:
-  default:
-    driver: bridge
+volumes:
+  drawdb_data:

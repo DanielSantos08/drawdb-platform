@@ -5,7 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:server": "npm --prefix backend run dev",
     "build": "vite build",
+    "build:server": "npm --prefix backend run build",
+    "build:all": "vite build && npm --prefix backend run build",
+    "start": "npm --prefix backend run start",
+    "mcp:stdio": "npm --prefix backend run mcp:stdio",
+    "test:backend": "npm --prefix backend test",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "prepare": "husky"

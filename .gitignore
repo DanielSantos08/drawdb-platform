@@ -23,3 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Self-hosted platform runtime data & build outputs
+data/
+backend/data/
+backend/dist/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
