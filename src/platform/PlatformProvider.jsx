@@ -68,6 +68,7 @@ export function PlatformRootProvider({ children }) {
   const [sessionId, setSessionId] = useState(null);
   const [participants, setParticipants] = useState([]);
   const [activeDiagramId, setActiveDiagramId] = useState(null);
+  const [activeDiagramName, setActiveDiagramName] = useState("");
   const [currentRevision, setCurrentRevision] = useState(null);
   const [latestVersion, setLatestVersion] = useState(0);
   const [aiActivity, setAiActivity] = useState(null);
@@ -361,6 +362,9 @@ export function PlatformRootProvider({ children }) {
         if (typeof loaded.latestVersion === "number") {
           setLatestVersion(loaded.latestVersion);
         }
+        if (typeof loaded.name === "string") {
+          setActiveDiagramName(loaded.name);
+        }
         setDiagramAccess({
           canWrite: loaded.canWrite !== false,
           canDelete: Boolean(loaded.canDelete),
@@ -395,6 +399,9 @@ export function PlatformRootProvider({ children }) {
       }
       if (saved && typeof saved.latestVersion === "number") {
         setLatestVersion(saved.latestVersion);
+      }
+      if (saved && typeof saved.name === "string") {
+        setActiveDiagramName(saved.name);
       }
       return saved;
     },
@@ -462,6 +469,7 @@ export function PlatformRootProvider({ children }) {
       sessionId,
       participants,
       activeDiagramId,
+      activeDiagramName,
       setActiveDiagramId,
       currentRevision,
       latestVersion,
@@ -488,6 +496,7 @@ export function PlatformRootProvider({ children }) {
       sessionId,
       participants,
       activeDiagramId,
+      activeDiagramName,
       currentRevision,
       latestVersion,
       aiActivity,

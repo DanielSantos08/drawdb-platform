@@ -65,8 +65,7 @@ const MESSAGES = {
     "auth.passwordMin": "Senha (mín. 8 caracteres)",
     "auth.signInBtn": "Entrar",
     "auth.registerBtn": "Criar Conta",
-    "auth.switchToRegister":
-      "Ainda não tem conta? Cadastre-se (o 1º usuário vira Admin da instância)",
+    "auth.switchToRegister": "Ainda não tem conta? Cadastre-se",
     "auth.switchToLogin": "Já possui conta? Fazer login",
     "auth.loginSuccess": "Login realizado com sucesso!",
     "auth.registerSuccess": "Conta criada e autenticada!",
@@ -200,7 +199,7 @@ const MESSAGES = {
     "chg.restoreError": "Falha ao restaurar alteração",
 
     // GitHub Sync Modal
-    "gh.modalTitle": "Integração GitHub (Versionamento DDL & DBML)",
+    "gh.modalTitle": "Integração GitHub (GitOps · SQL / DBML / JSON / Mermaid)",
     "gh.tabSync": "Sincronizar Diagrama",
     "gh.tabConfig": "Conexão do Workspace",
     "gh.connectBanner":
@@ -210,8 +209,20 @@ const MESSAGES = {
     "gh.repoLabel": "Repositório",
     "gh.repoPlaceholder": "meu-backend",
     "gh.branchLabel": "Branch base",
-    "gh.filePathLabel": "Caminho do arquivo",
-    "gh.formatLabel": "Formato",
+    "gh.filePathLabel": "Diretório ou arquivo base",
+    "gh.filePathHint":
+      "Informe uma pasta (ex.: schemas/pedidos) ou arquivo (ex.: schema/schema.sql).",
+    "gh.formatLabel": "Formatos de exportação (escolha um ou mais)",
+    "gh.formatSqlDesc": "DDL executável",
+    "gh.formatDbmlDesc": "Legível / dbdiagram",
+    "gh.formatJsonDesc": "Completo (layout, cores, notas)",
+    "gh.formatMermaidDesc": "Diagrama ER para README",
+    "gh.includeVersionsLabel":
+      "Ao enviar Versões (v1, v2...), arquivar também em versions/vN/",
+    "gh.treePreviewTitle": "Estrutura de arquivos no Git",
+    "gh.pullFileLabel": "Arquivo para Pull (opcional)",
+    "gh.pullFileAuto": "Padrão do vínculo atual",
+    "gh.minOneFormat": "Selecione pelo menos um formato de exportação.",
     "gh.commitPlaceholder": "Mensagem de commit (opcional)",
     "gh.prTitlePlaceholder": "Título do Pull Request (opcional)",
     "gh.pushPrBtn": "Push como Pull Request",
@@ -242,13 +253,42 @@ const MESSAGES = {
     "gh.commitCreated": "Commit {{sha}} enviado para {{branch}} ({{files}})",
     "gh.pullSummary":
       "Pull concluído! {{tables}} tabelas e {{rels}} relacionamentos importados (rev v{{revision}}).",
+    "gh.guideTitle": "Como gerar o token em 3 passos",
+    "gh.guideOpenBtn": "Gerar Token no GitHub",
+    "gh.guideStep1":
+      "Em Repository access, marque 'Only select repositories' e escolha os repos desejados (ou 'All repositories').",
+    "gh.guideStep2":
+      "Em Repository permissions, defina Contents = Read and write e Pull requests = Read and write.",
+    "gh.guideStep3":
+      "Clique em Generate token, copie o valor github_pat_... e cole no campo ao lado (salvo com criptografia AES-256-GCM).",
+    "gh.guideAppNote":
+      "Em modo self-hosted (localhost ou intranet), o Fine-grained PAT funciona sem precisar configurar domínio público ou webhooks de um GitHub App.",
+    "gh.testBtn": "Testar Conexão",
+    "gh.verifiedRepos":
+      "Conexão verificada · {{count}} repositório(s) acessível(is)",
+    "gh.noReposFound":
+      "Token válido, mas nenhum repositório foi retornado. Verifique 'Repository access' no token.",
+    "gh.selectRepoLabel": "Selecionar repositório do token",
+    "gh.selectRepoPlaceholder": "Buscar repositório conectado (owner/repo)...",
+    "gh.manualToggle": "Editar manualmente",
+    "gh.openOnGithub": "Abrir no GitHub",
+    "gh.linkRepoBtn": "Vincular repositório",
+    "gh.notLinkedHint":
+      "GitHub conectado no workspace — vincule um repositório para sincronizar versões.",
+    "gh.syncOnSave": "Enviar para o GitHub ao salvar versão",
+    "gh.modeCommit": "Commit direto",
+    "gh.modePr": "Abrir Pull Request",
+    "gh.pushVersionBtn": "GitHub",
+    "gh.pushVersionTooltip": "Enviar esta versão para o GitHub",
+    "gh.pullShortBtn": "Pull",
+    "gh.versionPushed": "Versão v{{version}} enviada para o GitHub!",
 
     // AI Assistant Side Panel
     "ai.title": "Assistente IA",
     "ai.notConfigured": "Não configurado",
     "ai.configBtn": "Config",
     "ai.setupBanner":
-      "Configure OpenAI, Claude, Gemini ou Ollama local clicando em Config para modelar seu banco via chat.",
+      "Configure OpenAI, OpenRouter, Groq, Claude, Gemini ou Ollama local clicando em Config para modelar seu banco via chat.",
     "ai.placeholderWrite":
       "Ex.: Crie tabelas de usuários, pedidos e itens com FKs...",
     "ai.placeholderRead":
@@ -257,9 +297,14 @@ const MESSAGES = {
     "ai.chatError": "Falha ao consultar o Assistente de IA",
     "ai.configModalTitle": "Configurar Provedor de IA (BYOK / Ollama)",
     "ai.providerLabel": "Provedor",
-    "ai.providerOpenAi": "OpenAI / OpenRouter / Groq / Ollama Local",
+    "ai.providerOpenAi": "OpenAI",
+    "ai.providerOpenRouter": "OpenRouter",
+    "ai.providerGroq": "Groq",
+    "ai.providerOllama": "Ollama (Local)",
     "ai.providerAnthropic": "Anthropic (Claude)",
     "ai.providerGemini": "Google Gemini",
+    "ai.providerCustom": "OpenAI-Compatible (URL customizada)",
+    "ai.advancedUrlToggle": "Editar Base URL avançada",
     "ai.baseUrlLabel": "Base URL",
     "ai.modelLabel": "Modelo",
     "ai.apiKeyLabel":
@@ -268,6 +313,71 @@ const MESSAGES = {
     "ai.apiKeyPlaceholder": "sk-... ou vazio para Ollama",
     "ai.configSaved": "Provedor de IA configurado!",
     "ai.configError": "Falha ao salvar configuração de IA",
+    "ai.clearChatBtn": "Limpar chat",
+    "ai.clearChatSuccess": "Conversa limpa.",
+    "ai.thinkingAnalyzing": "Analisando schema atual...",
+    "ai.thinkingProvider": "Consultando {{model}}...",
+    "ai.thinkingLocalHint":
+      "Modelo local (Ollama) pode levar alguns segundos...",
+    "ai.thinkingRemoteHint": "Executando ferramentas e elaborando resposta...",
+    "ai.runningTool": "Executando {{tool}}...",
+    "ai.retryBtn": "Tentar novamente",
+    "ai.failedSend":
+      "Não foi possível enviar. Verifique a conexão com o provedor.",
+    "ai.quickAudit": "Auditar boas práticas do schema",
+    "ai.quickLayout": "Organizar layout das tabelas",
+    "ai.quickVersion": "Criar versão v1 deste schema",
+    "ai.quickIndexes": "Sugerir e criar índices em FKs",
+    "ai.emptyHint":
+      "Pergunte sobre sua modelagem ou escolha um comando rápido:",
+
+    // New Diagram 3-Step Wizard
+    "wiz.step1": "1. Detalhes",
+    "wiz.step2": "2. Banco de Dados",
+    "wiz.step3": "3. Origem",
+    "wiz.pickDbTitle": "Escolha um banco de dados",
+    "wiz.pickSourceTitle": "Como começar o diagrama",
+    "wiz.continue": "Continuar",
+    "wiz.back": "Voltar",
+    "wiz.create": "Criar",
+    "wiz.next": "Avançar",
+    "wiz.importAndOpen": "Importar e Abrir no Editor",
+    "wiz.sourceBlank": "Canvas em branco",
+    "wiz.sourceBlankDesc": "Projete um novo schema do zero.",
+    "wiz.sourceDb": "Importar do banco de dados",
+    "wiz.sourceDbDesc":
+      "Execute uma consulta somente leitura no seu banco e cole o resultado.",
+    "wiz.sourceSql": "Importar de SQL",
+    "wiz.sourceSqlDesc": "Cole ou envie comandos CREATE TABLE / DDL.",
+    "wiz.sourceDbml": "DBML",
+    "wiz.sourceDbmlDesc": "Envie ou cole um arquivo .dbml (ex.: dbdiagram.io).",
+    "wiz.sourceJson": "JSON",
+    "wiz.sourceJsonDesc":
+      "Abra um diagrama .json exportado do drawDB (com layout completo).",
+    "wiz.sourceGithub": "Importar do GitHub",
+    "wiz.sourceGithubDesc":
+      "Conecte seu repositório e importe .sql, .dbml ou .drawdb.json direto do Git.",
+    "wiz.notSupported": "Não suportado",
+    "wiz.uploadFileBtn": "Carregar arquivo",
+    "wiz.pasteCodePlaceholder":
+      "Cole o conteúdo aqui ou carregue um arquivo acima...",
+    "wiz.queryStepHint":
+      "1. Execute esta consulta somente leitura no seu banco {{db}} e copie o JSON retornado:",
+    "wiz.pasteQueryResult": "2. Cole o resultado JSON abaixo:",
+    "wiz.githubConnectTitle": "Conecte o GitHub neste workspace",
+    "wiz.githubConnectSubtitle":
+      "Gere um Fine-grained PAT em 3 passos — assim que conectar, seus repositórios aparecerão aqui automaticamente.",
+    "wiz.githubSelectFile":
+      "Arquivo de schema no repositório (.drawdb.json, .sql ou .dbml)",
+    "wiz.githubNoFiles":
+      "Nenhum arquivo .sql, .dbml ou .json encontrado nesta branch. Você pode digitar o caminho manualmente.",
+    "wiz.githubManualFile": "Caminho do arquivo no repositório",
+    "wiz.githubKeepLinked":
+      "Manter diagrama vinculado ao repositório (habilita Push/Pull e Versões no Git)",
+    "wiz.githubMissingFile":
+      "Selecione ou informe o caminho de um arquivo .sql, .dbml ou .json.",
+    "wiz.codeRequired":
+      "Cole o conteúdo ou carregue um arquivo antes de importar.",
 
     // Relationship Line Edit Mode
     "relEdit.badge": "Editando linha",
@@ -283,10 +393,10 @@ const MESSAGES = {
       "Colaboração em tempo real, versionamento manual, sincronização bidirecional com GitHub e servidor MCP nativo rodando na sua infraestrutura.",
     "portal.featRealtime": "Colaboração ao vivo por WebSocket",
     "portal.featAi": "Arquiteto de IA (BYOK / Ollama)",
-    "portal.featMcp": "Servidor MCP com 21 tools",
+    "portal.featMcp": "Servidor MCP com 44 tools",
     "portal.featRbac": "Workspaces, equipes e RBAC",
     "portal.bootstrapNotice":
-      "Primeiro acesso detectado: a primeira conta criada será o Administrador da instância.",
+      "Primeiro acesso detectado: crie sua conta para começar a usar esta instância. As permissões de equipes são gerenciadas individualmente em cada workspace.",
     "portal.signupDisabled":
       "Cadastro público desativado nesta instância. Solicite um link de convite a um administrador.",
     "portal.confirmPassword": "Confirmar senha",
@@ -400,9 +510,14 @@ const MESSAGES = {
     "team.inviteLinkLabel": "Link de convite",
 
     // Integrations Page
-    "int.pageTitle": "Integrações do Workspace",
+    "int.pageTitle": "Integrações & API",
     "int.pageSubtitle":
-      "Configure o provedor de IA (BYOK / Ollama) e o token GitHub compartilhados por este workspace.",
+      "Centralize as integrações do workspace (Assistente de IA e GitHub) e suas chaves pessoais para agentes MCP.",
+    "int.tabAi": "Assistente de IA",
+    "int.tabGithub": "GitHub",
+    "int.tabMcp": "MCP & Chaves de API",
+    "int.scopeWorkspace": "Workspace",
+    "int.scopePersonal": "Sua Conta",
     "int.aiCardTitle": "Assistente Arquiteto de IA (BYOK / Ollama)",
     "int.aiCardDesc":
       "Usado no chat do Arquiteto IA dentro do Editor e na importação assistida de SQL.",
@@ -426,7 +541,7 @@ const MESSAGES = {
     "dev.expiresAt": "Expira em",
     "dev.mcpEndpointTitle": "Configuração Streamable HTTP (Universal)",
     "dev.endpointLabel": "Endpoint HTTP",
-    "dev.mcpToolsTitle": "21 Tools MCP Disponíveis",
+    "dev.mcpToolsTitle": "44 Tools MCP Disponíveis",
     "dev.readTools": "Leitura (schema:read)",
     "dev.writeTools": "Escrita e Modelagem (schema:write)",
 
@@ -533,8 +648,7 @@ const MESSAGES = {
     "auth.passwordMin": "Password (min. 8 characters)",
     "auth.signInBtn": "Sign In",
     "auth.registerBtn": "Create Account",
-    "auth.switchToRegister":
-      "Don't have an account yet? Sign up (1st user becomes Instance Admin)",
+    "auth.switchToRegister": "Don't have an account yet? Sign up",
     "auth.switchToLogin": "Already have an account? Sign in",
     "auth.loginSuccess": "Signed in successfully!",
     "auth.registerSuccess": "Account created and signed in!",
@@ -663,7 +777,8 @@ const MESSAGES = {
     "chg.restoreError": "Failed to restore change",
 
     // GitHub Sync Modal
-    "gh.modalTitle": "GitHub Integration (DDL & DBML Versioning)",
+    "gh.modalTitle":
+      "GitHub Integration (GitOps · SQL / DBML / JSON / Mermaid)",
     "gh.tabSync": "Sync Diagram",
     "gh.tabConfig": "Workspace Connection",
     "gh.connectBanner":
@@ -673,8 +788,20 @@ const MESSAGES = {
     "gh.repoLabel": "Repository",
     "gh.repoPlaceholder": "my-backend",
     "gh.branchLabel": "Base branch",
-    "gh.filePathLabel": "File path",
-    "gh.formatLabel": "Format",
+    "gh.filePathLabel": "Base directory or file path",
+    "gh.filePathHint":
+      "Provide a folder (e.g. schemas/orders) or file path (e.g. schema/schema.sql).",
+    "gh.formatLabel": "Export formats (select one or more)",
+    "gh.formatSqlDesc": "Executable DDL",
+    "gh.formatDbmlDesc": "Readable / dbdiagram",
+    "gh.formatJsonDesc": "Lossless (layout, colors, notes)",
+    "gh.formatMermaidDesc": "ERD for README/docs",
+    "gh.includeVersionsLabel":
+      "When pushing Versions (v1, v2...), also archive under versions/vN/",
+    "gh.treePreviewTitle": "Git directory structure preview",
+    "gh.pullFileLabel": "File to pull (optional)",
+    "gh.pullFileAuto": "Default linked path",
+    "gh.minOneFormat": "Select at least one export format.",
     "gh.commitPlaceholder": "Commit message (optional)",
     "gh.prTitlePlaceholder": "Pull Request title (optional)",
     "gh.pushPrBtn": "Push as Pull Request",
@@ -705,13 +832,43 @@ const MESSAGES = {
     "gh.commitCreated": "Commit {{sha}} pushed to {{branch}} ({{files}})",
     "gh.pullSummary":
       "Pull completed! {{tables}} tables and {{rels}} relationships imported (rev v{{revision}}).",
+    "gh.guideTitle": "Generate your token in 3 steps",
+    "gh.guideOpenBtn": "Generate Token on GitHub",
+    "gh.guideStep1":
+      "Under Repository access, choose 'Only select repositories' and pick your repos (or 'All repositories').",
+    "gh.guideStep2":
+      "Under Repository permissions, set Contents = Read and write and Pull requests = Read and write.",
+    "gh.guideStep3":
+      "Click Generate token, copy the github_pat_... secret, and paste it here (encrypted with AES-256-GCM).",
+    "gh.guideAppNote":
+      "In self-hosted deployments (localhost or intranet), a Fine-grained PAT works out of the box without requiring a public domain or GitHub App webhooks.",
+    "gh.testBtn": "Test Connection",
+    "gh.verifiedRepos":
+      "Connection verified · {{count}} accessible repository(ies)",
+    "gh.noReposFound":
+      "Token is valid, but no repositories were returned. Check 'Repository access' on your token.",
+    "gh.selectRepoLabel": "Pick repository from connected token",
+    "gh.selectRepoPlaceholder":
+      "Search accessible repositories (owner/repo)...",
+    "gh.manualToggle": "Edit manually",
+    "gh.openOnGithub": "Open on GitHub",
+    "gh.linkRepoBtn": "Link repository",
+    "gh.notLinkedHint":
+      "GitHub is connected in this workspace — link a repository to sync versions.",
+    "gh.syncOnSave": "Also push to GitHub on save",
+    "gh.modeCommit": "Direct commit",
+    "gh.modePr": "Open Pull Request",
+    "gh.pushVersionBtn": "GitHub",
+    "gh.pushVersionTooltip": "Push this version to GitHub",
+    "gh.pullShortBtn": "Pull",
+    "gh.versionPushed": "Version v{{version}} pushed to GitHub!",
 
     // AI Assistant Side Panel
     "ai.title": "AI Assistant",
     "ai.notConfigured": "Not configured",
     "ai.configBtn": "Config",
     "ai.setupBanner":
-      "Configure OpenAI, Claude, Gemini, or local Ollama by clicking Config to design your database via chat.",
+      "Configure OpenAI, OpenRouter, Groq, Claude, Gemini, or local Ollama by clicking Config to design your database via chat.",
     "ai.placeholderWrite":
       "E.g. Create users, orders, and order_items tables with FKs...",
     "ai.placeholderRead": "Ask about normalization, indexes, or SQL queries...",
@@ -719,9 +876,14 @@ const MESSAGES = {
     "ai.chatError": "Failed to reach AI Assistant",
     "ai.configModalTitle": "Configure AI Provider (BYOK / Ollama)",
     "ai.providerLabel": "Provider",
-    "ai.providerOpenAi": "OpenAI / OpenRouter / Groq / Local Ollama",
+    "ai.providerOpenAi": "OpenAI",
+    "ai.providerOpenRouter": "OpenRouter",
+    "ai.providerGroq": "Groq",
+    "ai.providerOllama": "Ollama (Local)",
     "ai.providerAnthropic": "Anthropic (Claude)",
     "ai.providerGemini": "Google Gemini",
+    "ai.providerCustom": "OpenAI-Compatible (Custom URL)",
+    "ai.advancedUrlToggle": "Edit custom Base URL",
     "ai.baseUrlLabel": "Base URL",
     "ai.modelLabel": "Model",
     "ai.apiKeyLabel":
@@ -730,6 +892,66 @@ const MESSAGES = {
     "ai.apiKeyPlaceholder": "sk-... or empty for Ollama",
     "ai.configSaved": "AI provider configured!",
     "ai.configError": "Failed to save AI configuration",
+    "ai.clearChatBtn": "Clear chat",
+    "ai.clearChatSuccess": "Conversation cleared.",
+    "ai.thinkingAnalyzing": "Analyzing current schema...",
+    "ai.thinkingProvider": "Querying {{model}}...",
+    "ai.thinkingLocalHint": "Local model (Ollama) may take a few seconds...",
+    "ai.thinkingRemoteHint": "Running tools and crafting reply...",
+    "ai.runningTool": "Running {{tool}}...",
+    "ai.retryBtn": "Retry",
+    "ai.failedSend": "Failed to send. Check your provider connection.",
+    "ai.quickAudit": "Audit schema best practices",
+    "ai.quickLayout": "Auto-arrange table layout",
+    "ai.quickVersion": "Save version v1 of this schema",
+    "ai.quickIndexes": "Add indexes for foreign keys",
+    "ai.emptyHint": "Ask about your schema or pick a quick command:",
+
+    // New Diagram 3-Step Wizard
+    "wiz.step1": "1. Details",
+    "wiz.step2": "2. Database",
+    "wiz.step3": "3. Source",
+    "wiz.pickDbTitle": "Pick a database",
+    "wiz.pickSourceTitle": "How to start your diagram",
+    "wiz.continue": "Continue",
+    "wiz.back": "Back",
+    "wiz.create": "Create",
+    "wiz.next": "Next",
+    "wiz.importAndOpen": "Import & Open in Editor",
+    "wiz.sourceBlank": "Blank canvas",
+    "wiz.sourceBlankDesc": "Design a new schema from scratch.",
+    "wiz.sourceDb": "Import from database",
+    "wiz.sourceDbDesc":
+      "Run a read-only query against your database and paste the result.",
+    "wiz.sourceSql": "Import from SQL",
+    "wiz.sourceSqlDesc": "Paste or upload CREATE TABLE statements.",
+    "wiz.sourceDbml": "DBML",
+    "wiz.sourceDbmlDesc":
+      "Upload or paste a .dbml file (e.g. from dbdiagram.io).",
+    "wiz.sourceJson": "JSON",
+    "wiz.sourceJsonDesc": "Open a lossless .json diagram exported from drawDB.",
+    "wiz.sourceGithub": "Import from GitHub",
+    "wiz.sourceGithubDesc":
+      "Connect your repository and import .sql, .dbml, or .drawdb.json straight from Git.",
+    "wiz.notSupported": "Not supported",
+    "wiz.uploadFileBtn": "Upload file",
+    "wiz.pasteCodePlaceholder": "Paste content here or upload a file above...",
+    "wiz.queryStepHint":
+      "1. Run this read-only query against your {{db}} database and copy the JSON output:",
+    "wiz.pasteQueryResult": "2. Paste the JSON query result below:",
+    "wiz.githubConnectTitle": "Connect GitHub in this workspace",
+    "wiz.githubConnectSubtitle":
+      "Generate a Fine-grained PAT in 3 steps — as soon as you connect, your repositories will load right here.",
+    "wiz.githubSelectFile":
+      "Schema file in repository (.drawdb.json, .sql, or .dbml)",
+    "wiz.githubNoFiles":
+      "No .sql, .dbml, or .json files found on this branch. You can enter a file path manually.",
+    "wiz.githubManualFile": "Repository file path",
+    "wiz.githubKeepLinked":
+      "Keep diagram linked to this repository (enables Push/Pull & Git versions)",
+    "wiz.githubMissingFile":
+      "Select or enter a .sql, .dbml, or .json file path.",
+    "wiz.codeRequired": "Paste content or upload a file before importing.",
 
     // Relationship Line Edit Mode
     "relEdit.badge": "Editing line",
@@ -746,10 +968,10 @@ const MESSAGES = {
       "Real-time collaboration, manual versioning, bidirectional GitHub DDL/DBML sync, and a native MCP server running on your own infrastructure.",
     "portal.featRealtime": "Live WebSocket collaboration",
     "portal.featAi": "Embedded AI Architect (BYOK / Ollama)",
-    "portal.featMcp": "21-tool Streamable HTTP MCP server",
+    "portal.featMcp": "44-tool Streamable HTTP MCP server",
     "portal.featRbac": "Workspaces, teams & RBAC",
     "portal.bootstrapNotice":
-      "First run detected: the first account created becomes the Instance Administrator.",
+      "First run detected: create your account to get started on this instance. Team permissions are managed per workspace.",
     "portal.signupDisabled":
       "Public registration is disabled on this instance. Ask an administrator for an invite link.",
     "portal.confirmPassword": "Confirm password",
@@ -862,9 +1084,14 @@ const MESSAGES = {
     "team.inviteLinkLabel": "Invite link",
 
     // Integrations Page
-    "int.pageTitle": "Workspace Integrations",
+    "int.pageTitle": "Integrations & API",
     "int.pageSubtitle":
-      "Configure the shared AI provider (BYOK / Ollama) and GitHub token for this workspace.",
+      "Manage shared workspace integrations (AI Architect & GitHub) and your personal MCP API keys.",
+    "int.tabAi": "AI Assistant",
+    "int.tabGithub": "GitHub",
+    "int.tabMcp": "MCP & API Keys",
+    "int.scopeWorkspace": "Workspace",
+    "int.scopePersonal": "Personal",
     "int.aiCardTitle": "AI Architect Assistant (BYOK / Ollama)",
     "int.aiCardDesc":
       "Powers the embedded AI Architect chat inside the Editor and AI-assisted SQL import.",
@@ -888,7 +1115,7 @@ const MESSAGES = {
     "dev.expiresAt": "Expires",
     "dev.mcpEndpointTitle": "Streamable HTTP Configuration (Universal)",
     "dev.endpointLabel": "HTTP Endpoint",
-    "dev.mcpToolsTitle": "21 Available MCP Tools",
+    "dev.mcpToolsTitle": "44 Available MCP Tools",
     "dev.readTools": "Read (schema:read)",
     "dev.writeTools": "Write & Modeling (schema:write)",
 

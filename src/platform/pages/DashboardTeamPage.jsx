@@ -667,6 +667,7 @@ export default function DashboardTeamPage() {
         okText={pt("ws.createTeamBtn")}
         cancelText={pt("common.cancel")}
         width={420}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
       >
         <Input
           autoFocus
@@ -687,6 +688,7 @@ export default function DashboardTeamPage() {
         okText={pt("common.save")}
         cancelText={pt("common.cancel")}
         width={420}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
       >
         <Input
           autoFocus

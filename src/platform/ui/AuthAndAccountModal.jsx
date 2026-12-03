@@ -190,6 +190,7 @@ export default function AuthAndAccountModal({ visible, onClose }) {
         zIndex={1200}
         footer={null}
         width={440}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
       >
         <form onSubmit={handleAuthSubmit} className="space-y-4">
           {platform.authRequired && (
@@ -349,6 +350,7 @@ export default function AuthAndAccountModal({ visible, onClose }) {
         </div>
       }
       width={660}
+      style={{ maxWidth: "calc(100vw - 24px)" }}
     >
       <Tabs type="line">
         <TabPane tab={pt("auth.tabProfile")} itemKey="profile">
@@ -360,11 +362,6 @@ export default function AuthAndAccountModal({ visible, onClose }) {
               <span>@{user.username}</span>
               <span>·</span>
               <span>{user.email}</span>
-              {user.instanceRole === "instance_owner" && (
-                <Tag color="violet" size="small">
-                  {pt("auth.instanceOwner")}
-                </Tag>
-              )}
             </div>
 
             <div>

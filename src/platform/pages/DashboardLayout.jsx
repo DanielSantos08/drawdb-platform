@@ -23,7 +23,6 @@ import {
   IconCopy,
   IconExit,
   IconGlobe,
-  IconKey,
   IconMenu,
   IconMoon,
   IconPlus,
@@ -39,7 +38,6 @@ import DashboardDiagramsPage from "./DashboardDiagramsPage";
 import DashboardTemplatesPage from "./DashboardTemplatesPage";
 import DashboardTeamPage from "./DashboardTeamPage";
 import DashboardIntegrationsPage from "./DashboardIntegrationsPage";
-import DashboardApiKeysPage from "./DashboardApiKeysPage";
 import DashboardSettingsPage from "./DashboardSettingsPage";
 import { initialsOf } from "../utils/platformUiUtils";
 
@@ -88,11 +86,6 @@ export default function DashboardLayout() {
             to: "/dashboard/integrations",
             label: pt("dash.nav.integrations"),
             icon: <IconGlobe />,
-          },
-          {
-            to: "/dashboard/api-keys",
-            label: pt("dash.nav.apiKeys"),
-            icon: <IconKey />,
           },
           {
             to: "/dashboard/settings",
@@ -381,6 +374,7 @@ export default function DashboardLayout() {
       <SideSheet
         placement="left"
         width={264}
+        style={{ maxWidth: "85vw" }}
         visible={mobileNavOpen}
         onCancel={() => setMobileNavOpen(false)}
         headerStyle={{ display: "none" }}
@@ -427,7 +421,12 @@ export default function DashboardLayout() {
               path="integrations"
               element={<DashboardIntegrationsPage />}
             />
-            <Route path="api-keys" element={<DashboardApiKeysPage />} />
+            <Route
+              path="api-keys"
+              element={
+                <Navigate to="/dashboard/integrations?tab=mcp" replace />
+              }
+            />
             <Route path="settings" element={<DashboardSettingsPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
@@ -444,6 +443,7 @@ export default function DashboardLayout() {
         okText={pt("ws.createTeamBtn")}
         cancelText={pt("common.cancel")}
         width={420}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
       >
         <Input
           autoFocus

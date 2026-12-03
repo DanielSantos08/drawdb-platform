@@ -301,7 +301,7 @@ export default function HeaderCollabBar() {
                 icon={<IconKey />}
                 onClick={() => {
                   setAccountMenuOpen(false);
-                  navigate("/dashboard/api-keys");
+                  navigate("/dashboard/integrations?tab=mcp");
                 }}
               >
                 {pt("dash.nav.apiKeys")}
@@ -376,7 +376,7 @@ export default function HeaderCollabBar() {
               type="secondary"
               onClick={() => {
                 setMcpModalOpen(false);
-                navigate("/dashboard/api-keys");
+                navigate("/dashboard/integrations?tab=mcp");
               }}
             >
               {pt("mcp.manageKeys")}
@@ -387,6 +387,7 @@ export default function HeaderCollabBar() {
           </div>
         }
         width={620}
+        style={{ maxWidth: "calc(100vw - 24px)" }}
       >
         <div className="space-y-4 text-sm">
           <p style={{ color: "var(--semi-color-text-1)" }}>

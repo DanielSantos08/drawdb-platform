@@ -76,6 +76,7 @@ export default function ChangesHistorySidesheet({ visible, onClose }) {
       visible={visible}
       onCancel={onClose}
       width={420}
+      style={{ maxWidth: "100vw" }}
     >
       {!diagramId ? (
         <div className="p-6">

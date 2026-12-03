@@ -19,13 +19,18 @@ const MCP_READ_TOOLS = [
   "search_schema",
   "export_schema",
   "list_revisions",
+  "list_versions",
+  "analyze_schema_quality",
+  "get_github_status",
 ];
 
 const MCP_WRITE_TOOLS = [
   "create_diagram",
   "delete_diagram",
+  "update_diagram_metadata",
   "import_schema",
   "auto_layout_diagram",
+  "create_version",
   "restore_revision",
   "create_table",
   "update_table",
@@ -34,12 +39,30 @@ const MCP_WRITE_TOOLS = [
   "update_column",
   "delete_column",
   "create_relationship",
+  "update_relationship",
   "delete_relationship",
+  "create_view",
+  "update_view",
+  "delete_view",
+  "add_index",
+  "delete_index",
   "upsert_enum",
+  "delete_enum",
+  "upsert_custom_type",
+  "delete_custom_type",
   "add_diagram_note",
+  "update_diagram_note",
+  "delete_diagram_note",
+  "create_subject_area",
+  "update_subject_area",
+  "delete_subject_area",
+  "set_sql_header",
+  "link_github_repository",
+  "push_to_github",
+  "pull_from_github",
 ];
 
-export default function DashboardApiKeysPage() {
+export default function DashboardApiKeysPage({ embedded = false }) {
   const session = usePlatformSession();
   const { pt } = usePlatformI18n();
   const apiClient = session?.apiClient;
@@ -150,18 +173,20 @@ export default function DashboardApiKeysPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {pt("dev.pageTitle")}
-        </h1>
-        <p
-          className="text-sm mt-1"
-          style={{ color: "var(--semi-color-text-2)" }}
-        >
-          {pt("dev.pageSubtitle")}
-        </p>
-      </div>
+      {/* Header (omitted when embedded inside Integrations hub tab) */}
+      {!embedded && (
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {pt("dev.pageTitle")}
+          </h1>
+          <p
+            className="text-sm mt-1"
+            style={{ color: "var(--semi-color-text-2)" }}
+          >
+            {pt("dev.pageSubtitle")}
+          </p>
+        </div>
+      )}
 
       {/* Main Grid: API Keys (3fr) + MCP Setup (2fr) */}
       <div className="ddb-grid-apikeys">

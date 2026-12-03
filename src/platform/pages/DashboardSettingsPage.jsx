@@ -324,11 +324,6 @@ export default function DashboardSettingsPage() {
                     <span className="text-lg font-semibold truncate">
                       {displayName || user?.displayName}
                     </span>
-                    {user?.instanceRole === "instance_owner" && (
-                      <Tag color="violet" size="small">
-                        {pt("auth.instanceOwner")}
-                      </Tag>
-                    )}
                   </div>
                   <div
                     className="text-xs mt-0.5 truncate"

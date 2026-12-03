@@ -395,6 +395,14 @@ export function createDiagramApiClient(getIdentity) {
       );
     },
 
+    async importDiagramSchema(diagramId, payload) {
+      return requestJson(`/diagrams/${encodeURIComponent(diagramId)}/import`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify(payload),
+      });
+    },
+
     async restoreRevision(diagramId, revisionId) {
       return requestJson(
         `/diagrams/${encodeURIComponent(diagramId)}/revisions/${encodeURIComponent(revisionId)}/restore`,
@@ -467,6 +475,29 @@ export function createDiagramApiClient(getIdentity) {
     async listGitHubRepos(workspaceId) {
       const data = await requestJson(
         `/workspaces/${encodeURIComponent(workspaceId)}/github/repos`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+      return data?.items ?? [];
+    },
+
+    async listGitHubBranches(workspaceId, owner, repo) {
+      const data = await requestJson(
+        `/workspaces/${encodeURIComponent(workspaceId)}/github/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+      return data?.items ?? [];
+    },
+
+    async listGitHubFiles(workspaceId, owner, repo, branch = "main") {
+      const qs = new URLSearchParams({ branch });
+      const data = await requestJson(
+        `/workspaces/${encodeURIComponent(workspaceId)}/github/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/files?${qs.toString()}`,
         {
           method: "GET",
           headers: headers(),
