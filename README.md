@@ -1,113 +1,203 @@
 <div align="center">
-  <img width="64" alt="drawDB logo" src="./src/assets/icon-dark.png" />
+  <img width="68" alt="drawDB Platform logo" src="./src/assets/icon-dark.png" />
   <h1>drawDB Platform</h1>
-  <p><strong>Self-Hosted Collaborative SQL Modeling Platform with Workspaces, RBAC, Real-Time Sync, GitHub Versioning, Embedded AI Architect, and Native MCP Server.</strong></p>
-</div>
+  <p><strong>Self-Hosted Collaborative SQL Modeling Platform — Real-Time Teams, Interactive Line Routing, GitHub GitOps, Embedded AI Architect, and a 44-Tool Native MCP Server.</strong></p>
 
-<div align="center">
-  <a href="https://github.com/drawdb-io/drawdb"><img src="https://img.shields.io/badge/Upstream-drawdb--io%2Fdrawdb-1f6feb?logo=github" alt="Upstream drawDB" /></a>
-  <a href="https://drawdb.app/"><img src="https://img.shields.io/badge/Official%20App-drawdb.app-4b5563" alt="Official drawDB" /></a>
-  <a href="https://discord.gg/BrjZgNrmR6"><img src="https://img.shields.io/discord/1196658537208758412.svg?label=Official%20Discord&logo=discord" alt="Official drawDB Discord" /></a>
-  <a href="https://x.com/drawDB_"><img src="https://img.shields.io/badge/Official%20X-@drawDB__-000000?logo=x" alt="Official drawDB on X" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-green" alt="AGPL-3.0 License" /></a>
+  <p>
+    <a href="https://github.com/DanielSantos08/drawdb-platform/releases"><img src="https://img.shields.io/github/v/release/DanielSantos08/drawdb-platform?display_name=tag&color=2563eb&label=Release" alt="Latest Release" /></a>
+    <a href="https://github.com/DanielSantos08/drawdb-platform/actions/workflows/build.yml"><img src="https://github.com/DanielSantos08/drawdb-platform/actions/workflows/build.yml/badge.svg" alt="CI Build & Tests" /></a>
+    <a href="https://github.com/DanielSantos08/drawdb-platform/pkgs/container/drawdb-platform"><img src="https://img.shields.io/badge/Docker-GHCR%20Multi--Arch-0ea5e9?logo=docker&logoColor=white" alt="GHCR Container Image" /></a>
+    <a href="#connecting-mcp-clients-44-tools"><img src="https://img.shields.io/badge/MCP%20Server-44%20Tools-7c3aed" alt="44 MCP Tools" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-16a34a" alt="AGPL-3.0 License" /></a>
+    <a href="https://github.com/drawdb-io/drawdb"><img src="https://img.shields.io/badge/Based%20on-drawdb--io%2Fdrawdb-4b5563?logo=github" alt="Official drawDB" /></a>
+  </p>
+
+  <p>
+    <a href="#quick-start-docker">Quick Start</a> ·
+    <a href="#why-drawdb-platform">Why This Platform</a> ·
+    <a href="#feature-showcase">Feature Showcase</a> ·
+    <a href="#connecting-mcp-clients-44-tools">MCP Server (44 Tools)</a> ·
+    <a href="#architecture-overview">Architecture</a> ·
+    <a href="#contributing--forking">Contributing</a>
+  </p>
 </div>
 
 <br />
 
 <div align="center">
-  <img width="920" alt="drawDB Platform Dashboard" src="./docs/screenshots/02-dashboard.png" />
+  <img width="940" alt="drawDB Platform Real-Time Collaborative ERD Editor" src="./docs/screenshots/03-editor-workspace.png" />
 </div>
 
 ---
 
-## About This Fork & Official Project Attribution
+## Quick Start (Docker)
 
-**drawDB Platform** (`DanielSantos08/drawdb-platform`) is a self-hosted, team-ready platform built as a fork of the official [**drawDB**](https://github.com/drawdb-io/drawdb) project.
+Run the entire stack — React SPA, REST API, WebSocket collaboration engine, 44-tool Streamable HTTP MCP server, and SQLite WAL database — in a single container on port `3000`:
 
-All credit for the core ERD canvas, SQL/DBML parser and exporter, starter templates, and database dialect engine belongs to the **drawDB** maintainers and community:
+### Option A — Pull Pre-Built Image from GHCR
 
-- **Official Web App:** [drawdb.app](https://drawdb.app/)
-- **Official Frontend Repository:** [github.com/drawdb-io/drawdb](https://github.com/drawdb-io/drawdb)
-- **Official Sharing Server:** [github.com/drawdb-io/drawdb-server](https://github.com/drawdb-io/drawdb-server)
-- **Official Community:** [Discord](https://discord.gg/BrjZgNrmR6) · [X (@drawDB\_)](https://x.com/drawDB_)
+```bash
+docker run -d \
+  --name drawdb-platform \
+  -p 3000:3000 \
+  -v drawdb_data:/app/data \
+  ghcr.io/danielsantos08/drawdb-platform:latest
+```
 
-This fork preserves full compatibility with upstream drawDB by isolating all platform capabilities inside `src/platform/` and `backend/`, touching only **3 upstream source files** (`src/App.jsx`, `src/pages/Editor.jsx`, and `src/components/EditorCanvas/Relationship.jsx`) so upstream improvements can be merged cleanly.
+### Option B — Build & Run with Docker Compose
 
----
+```bash
+git clone https://github.com/DanielSantos08/drawdb-platform.git
+cd drawdb-platform
+cp .env.sample .env
+docker compose up --build -d
+```
 
-## What Differs from Official drawDB
+Once running, open `http://localhost:3000`:
 
-| Area                        | Official drawDB                                            | drawDB Platform (This Fork)                                                                                                                                                                                                                               |
-| --------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entry & Project Hub**     | Marketing landing page at `/` + local IndexedDB modal flow | Dedicated **Auth Portal (`/login`)** → **Dashboard (`/dashboard`)** with instant project open/create, search (`Ctrl+K`), dialect & starred filters, Grid/List views, duplicate/move, and Starter Templates                                                |
-| **Storage & Persistence**   | Browser IndexedDB (+ optional external share server)       | Built-in **SQLite WAL** (`node:sqlite`, zero external DB) with ACID transactions, optimistic concurrency, and automatic server persistence                                                                                                                |
-| **Identity & Security**     | No built-in multi-user IAM                                 | **scrypt** password hashing, **HttpOnly** cookie sessions, active device management, per-user synced preferences, **AES-256-GCM** `SecretVault`, CSRF Origin checks, invite-only mode (`ALLOW_PUBLIC_SIGNUP=false`), and scoped API Keys (`ddb_live_...`) |
-| **Teams & Permissions**     | Single-user browser session                                | Personal + unlimited **Team Workspaces**, one-time **Invite Links** (`ddb_inv_...`), and unified **RBAC** (`owner`, `admin`, `editor`, `viewer`) enforced across REST, WebSocket, and MCP                                                                 |
-| **Collaboration & Sharing** | Optional static link sharing                               | **Live WebSocket rooms** with granular delta sync, presence avatars, zoom-aware cursors, and granular public links (**Workspace Restricted**, **Public View-Only**, **Public Collaborative Edit**) with token rotation & expiration                       |
-| **Versioning & History**    | Browser-local undo/history                                 | **Manual Versions** (`v1`, `v2`, ...) synced to the header live pill, separated from the automatic server **Changes** sidesheet with one-click rollback                                                                                                   |
-| **Relationship Routing**    | Automatic orthogonal routing                               | **Interactive Line Edit Mode**: double-click any relationship line to drag orthogonal segments (`ns-resize` / `ew-resize`), persisted waypoints, Undo/Redo, and Reset route                                                                               |
-| **GitHub Integration**      | Manual SQL/DBML export                                     | **Bidirectional GitHub Sync** per workspace & diagram (encrypted PAT, GitHub.com & Enterprise): Push DDL/DBML via **Pull Request** or direct commit, and **Pull** live to all WebSocket collaborators                                                     |
-| **AI & MCP Agents**         | Not included                                               | **Embedded Multi-Provider AI Architect** (OpenAI, OpenRouter, Groq, Anthropic, Gemini, local Ollama) with live schema tool calling + **21-Tool MCP Server** (`/mcp` Streamable HTTP & `stdio`)                                                            |
-| **Deployment**              | Static frontend container                                  | **Single unified Docker container** serving Frontend SPA, REST API, WebSocket Gateway, MCP Server, and SQLite WAL on port `3000`                                                                                                                          |
-
-### Key Highlights at a Glance
-
-- **Zero-Friction Workflow:** Sign in once at `/` and jump straight into any project or starter template without repetitive setup modals.
-- **Strict Tenant & RBAC Enforcement:** `viewer` accounts automatically lock the editor UI into Read-Only mode and are blocked (`403`) across HTTP mutations, WebSocket deltas, version rollbacks, AI tools, and MCP writes.
-- **Enterprise-Ready Security Defaults:** `HttpOnly; SameSite=Lax` sessions stored as SHA-256 hashes, `AES-256-GCM` encryption at rest for GitHub/AI/share secrets, automatic revocation of other device sessions on password change, rate limiting on auth endpoints, and `Referrer-Policy: no-referrer` to prevent share-token leakage.
-- **Bilingual & Theme-Native UI:** Built with Semi UI design tokens for crisp Light & Dark contrast and complete `en` / `pt-BR` localization synced across devices.
+| Endpoint                             | URL                                   |
+| ------------------------------------ | ------------------------------------- |
+| **Web Portal & Workspace Dashboard** | `http://localhost:3000`               |
+| **REST API Health Check**            | `http://localhost:3000/api/v1/health` |
+| **Real-Time WebSocket Rooms**        | `ws://localhost:3000/ws`              |
+| **Streamable HTTP MCP Server**       | `http://localhost:3000/mcp`           |
 
 ---
 
-## Components & Flows Walkthrough
+## Built on Official drawDB
 
-### 1. Split Authentication & Invite Portal (`/login`, `/invite/:token`)
+**drawDB Platform** is a self-hosted team platform forked from the official [**drawDB**](https://github.com/drawdb-io/drawdb) project ([drawdb.app](https://drawdb.app/) · [drawdb-server](https://github.com/drawdb-io/drawdb-server) · [Discord](https://discord.gg/BrjZgNrmR6) · [X @drawDB\_](https://x.com/drawDB_)). All credit for the core ERD canvas, SQL/DBML codecs, starter templates, and dialect engine belongs to the official drawDB maintainers.
 
-Handles sign-in, bootstrap instance-admin registration (the first registered account automatically becomes Instance Admin), password strength feedback, invite link inspection/acceptance, and anti-open-redirect protection.
+All platform extensions are cleanly isolated in `src/platform/` and `backend/` (modifying only 3 upstream files: `src/App.jsx`, `src/pages/Editor.jsx`, and `src/components/EditorCanvas/Relationship.jsx`) so upstream updates merge cleanly.
 
-<div align="center">
-  <img width="880" alt="Authentication Portal" src="./docs/screenshots/01-auth-portal.png" />
-</div>
+---
 
-### 2. Workspace Dashboard & Project Hub (`/dashboard`)
+## Why drawDB Platform?
 
-Centralizes all diagrams per workspace with keyboard search (`Ctrl+K`), SQL dialect filtering, per-user starring, version/draft status badges, table/FK counters, Grid/List views, duplicate/rename/move across workspaces, and one-click creation directly into the editor.
+| Capability                     | Official drawDB            | drawDB Platform                                                                                                                                                                                                                                                                                                       |
+| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Multi-User Auth & Security** | Local browser storage      | **scrypt** passwords, **HttpOnly** sessions, device inventory, synced preferences, **AES-256-GCM** `SecretVault` persisted in volume, CSRF Origin checks, invite-only mode (`ALLOW_PUBLIC_SIGNUP=false`)                                                                                                              |
+| **Workspaces & RBAC**          | Single-user browser        | Personal + unlimited **Team Workspaces**, one-time **Invite Links** (`ddb_inv_...`), and unified RBAC (`owner`, `admin`, `editor`, `viewer`) enforced across REST, WebSocket, AI, and MCP                                                                                                                             |
+| **Real-Time Collaboration**    | Static share snapshots     | Live **WebSocket rooms** with granular delta sync, presence avatars, zoom-aware cursors, and granular public links (**Restricted**, **View-Only**, **Collaborative Edit**) with token rotation & expiry                                                                                                               |
+| **Relationship Routing**       | Automatic orthogonal lines | **Interactive Line Edit Mode** — double-click any FK line to drag orthogonal segments (`ns-resize` / `ew-resize`), persisted waypoints, Undo/Redo, and Reset route                                                                                                                                                    |
+| **Versioning & History**       | Browser-local undo stack   | **Manual Versions** (`v1`, `v2`, ...) synced to the header live pill and linked to GitHub PRs/commits, separated from the automatic server **Changes** sidesheet                                                                                                                                                      |
+| **GitHub GitOps Sync**         | Manual file export         | **Multi-format bidirectional GitHub sync** (`SQL DDL`, `DBML`, lossless `drawDB JSON`, `Mermaid ERD`) with `manifest.json`, immutable `versions/vN/` release archives, Pull Requests, repo file browser, and **Direct Import from GitHub** inside the New Diagram wizard                                              |
+| **Embedded AI Architect**      | Not included               | Multi-provider chat (**OpenAI, OpenRouter, Groq, Anthropic, Gemini, local Ollama**) with live tool execution covering **all 8 native DER tabs** (Tables, Views, Relationships, Subject Areas, Notes, Types, Enums, SQL Header), deterministic schema quality auditor, optimistic chat UI, and safe Markdown rendering |
+| **Native MCP Server**          | Not included               | **44-tool Streamable HTTP (`/mcp`) & `stdio` MCP Server** with scoped personal API keys (`ddb_live_...`), schema auditing, native Views/Types, versioning, and GitHub GitOps                                                                                                                                          |
+| **Packaging & Persistence**    | Static frontend container  | **Single multi-arch Docker image** (`linux/amd64`, `linux/arm64`) with embedded **SQLite WAL** (`node:sqlite`, zero external DB required)                                                                                                                                                                             |
 
-<div align="center">
-  <img width="880" alt="Workspace Dashboard" src="./docs/screenshots/02-dashboard.png" />
-</div>
+---
 
-### 3. Real-Time Collaborative Editor, Versioning & AI Architect (`/editor/diagrams/:id`)
+## Feature Showcase
 
-Streams granular schema mutations over WebSockets, keeps the header status badge (`Live · vX`) synchronized with manual **Versions**, exposes the separate **Changes** activity log sidesheet, provides diagram-scoped **GitHub** Push/Pull and **Share** controls, supports double-click interactive relationship line routing, and embeds the floating **AI Architect** side panel.
+### 1. Interactive Relationship Line Edit Mode
 
-<div align="center">
-  <img width="880" alt="Collaborative Editor and AI Assistant" src="./docs/screenshots/03-editor-workspace.png" />
-</div>
-
-### 4. Workspace Integrations — AI Providers & GitHub (`/dashboard/integrations`)
-
-Allows workspace Owners and Admins to configure shared **BYOK / local Ollama** LLM credentials (with one-click presets for OpenAI, OpenRouter, Groq, and Ollama) and **GitHub Personal Access Tokens**, both encrypted at rest with `AES-256-GCM`.
-
-<div align="center">
-  <img width="880" alt="Workspace Integrations" src="./docs/screenshots/05-integrations.png" />
-</div>
-
-### 5. Personal API Keys & 21-Tool MCP Server (`/dashboard/api-keys`)
-
-Generates scoped, expiring personal keys (`ddb_live_...`, displayed once on creation) with a copy-ready universal **Streamable HTTP** MCP configuration block and a live reference of all **21 MCP tools** (6 read + 15 write/modeling) that inherit the user's workspace RBAC roles.
+Double-click any relationship line to enter dedicated **Line Edit Mode**: drag horizontal (`ns-resize`) or vertical (`ew-resize`) segments freely while preserving strict orthogonality, re-anchoring automatically when tables move, with full Undo/Redo and one-click **Reset route**.
 
 <div align="center">
-  <img width="880" alt="API Keys and MCP Server" src="./docs/screenshots/04-api-keys-mcp.png" />
+  <img width="900" alt="Interactive Relationship Line Edit Mode" src="./docs/screenshots/05-line-edit-mode.png" />
 </div>
+
+### 2. Embedded AI Architect with Full 8-Tab DER Parity
+
+Bring your own API key (OpenAI, OpenRouter, Groq, Claude, Gemini) or connect a local **Ollama** instance. The embedded architect understands and directly manipulates **all 8 native drawDB DER tabs** — creating real native **Views** (with base table, auto-inferred `JOIN ON`, aliased output columns, and `WHERE` clauses), **Custom Types**, **Enums**, **Indexes**, **Subject Areas**, **Notes**, and **SQL Headers** — alongside a deterministic `analyze_schema_quality` linter (`0–100` score + actionable findings), instant optimistic messaging, an accessible dynamic loader, and safe Markdown rendering.
+
+<div align="center">
+  <img width="900" alt="Embedded AI Architect and Native Views Tab" src="./docs/screenshots/06-ai-assistant.png" />
+</div>
+
+### 3. Multi-Format GitHub GitOps & Structured Version Archives
+
+Push schemas via **Pull Request** or **Direct Commit** in one or more formats simultaneously (**SQL DDL**, **DBML**, lossless **drawDB JSON** preserving coordinates/colors/waypoints/views/notes, and **Mermaid ERD** for READMEs), with a live Git tree preview and lossless `.drawdb.json` / `.sql` / `.dbml` Pull back into the canvas.
+
+```text
+schemas/core-ecommerce/
+├── manifest.json            # Diagram metadata, dialect, version pointer & file index
+├── schema.sql               # Executable SQL DDL (tables, types, views & SQL header)
+├── schema.dbml              # Human-readable DBML for PR reviews
+├── schema.drawdb.json       # Lossless full canvas snapshot (layout, colors, waypoints, notes)
+├── schema.mmd               # Mermaid erDiagram ready for docs/wikis
+└── versions/
+    ├── v1/
+    │   ├── metadata.json    # Version summary, author, timestamp & metrics
+    │   └── schema.{sql,dbml,drawdb.json,mmd}
+    └── v2/
+        └── ...
+```
+
+<div align="center">
+  <img width="900" alt="Multi-Format GitHub GitOps Sync Modal" src="./docs/screenshots/08-github-multiformat.png" />
+</div>
+
+### 4. Manual Versions Integrated with GitHub & Separate Changes Log
+
+Create deliberate numbered **Versions** (`v1`, `v2`, ...) directly from the Editor, AI Assistant, or MCP — with optional automatic push to GitHub on save, per-version GitHub push/PR tracking badges, one-click restore, and a separate **Changes** sidesheet for automatic activity logs.
+
+<div align="center">
+  <img width="900" alt="Manual Versions Panel Integrated with GitHub" src="./docs/screenshots/07-versions-github-sync.png" />
+</div>
+
+### 5. Unified Integrations Hub & 44-Tool MCP Server (`/dashboard/integrations`)
+
+Centralizes workspace-scoped integrations (**AI Assistant** & **GitHub** with a guided 3-step Fine-grained PAT wizard) alongside personal **MCP API Keys (`ddb_live_...`)**, copy-ready universal **Streamable HTTP** config, and the live catalog of all **44 MCP tools** inheriting your workspace RBAC permissions.
+
+<div align="center">
+  <img width="900" alt="Unified Integrations Hub and 44 Available MCP Tools" src="./docs/screenshots/09-integrations-mcp.png" />
+</div>
+
+### 6. 3-Step New Diagram Wizard with Inline GitHub Import
+
+Start cleanly with **Details** (Name, Description, Target Workspace) → **Visual Database Engine Picker** (`PostgreSQL`, `MySQL`, `SQLite`, `MariaDB`, `MSSQL`, `Oracle SQL`, `Generic`) → **Start Source** (`Blank canvas`, `Import from database`, `SQL`, `DBML`, `JSON`, or **`Import from GitHub`** with inline PAT connection and repository/branch/file browser).
+
+<div align="center">
+  <img width="900" alt="3-Step New Diagram Wizard with GitHub Import" src="./docs/screenshots/04-new-diagram-wizard.png" />
+</div>
+
+### 7. Workspace Dashboard & Multi-Tenant Team Hub (`/dashboard`)
+
+Manage personal and team diagrams with `Ctrl+K` instant search, SQL dialect filtering, per-user starring, Grid/List views, duplicate/rename/move across workspaces, Starter Templates, and team RBAC with single-use invite links.
+
+<div align="center">
+  <img width="900" alt="Workspace Dashboard" src="./docs/screenshots/02-dashboard.png" />
+</div>
+
+### 8. Self-Hosted Authentication & Invite Portal (`/login`, `/invite/:token`)
+
+Clean split-screen portal supporting cookie-only `HttpOnly` sessions, password strength validation, invite link acceptance, anti-open-redirect hardening, and bilingual `EN` / `PT-BR` Light & Dark themes.
+
+<div align="center">
+  <img width="900" alt="Authentication Portal" src="./docs/screenshots/01-auth-portal.png" />
+</div>
+
+---
+
+## Connecting MCP Clients (44 Tools)
+
+Generate a personal API key (`ddb_live_...`) under **Dashboard → Integrations → MCP & API Keys** and connect Cursor, Claude Desktop, Windsurf, Codex, or any Streamable HTTP MCP client:
+
+```json
+{
+  "mcpServers": {
+    "drawdb-selfhosted": {
+      "url": "http://localhost:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer ddb_live_YOUR_API_KEY"
+      }
+    }
+  }
+}
+```
+
+- **Read (`schema:read`, 9 tools):** `list_diagrams`, `get_diagram_overview`, `describe_table`, `search_schema`, `export_schema` (`sql`/`dbml`/`mermaid`/`json`), `list_revisions`, `list_versions`, `analyze_schema_quality`, `get_github_status`.
+- **Write, DER Modeling, Versioning & GitOps (`schema:write`, 35 tools):** `create_diagram`, `delete_diagram`, `update_diagram_metadata`, `import_schema` (`sql`/`dbml`/`json`), `auto_layout_diagram`, `create_version`, `restore_revision`, `create_table`, `update_table`, `delete_table`, `add_column`, `update_column`, `delete_column`, `create_relationship`, `update_relationship`, `delete_relationship`, `create_view`, `update_view`, `delete_view`, `add_index`, `delete_index`, `upsert_enum`, `delete_enum`, `upsert_custom_type`, `delete_custom_type`, `add_diagram_note`, `update_diagram_note`, `delete_diagram_note`, `create_subject_area`, `update_subject_area`, `delete_subject_area`, `set_sql_header`, `link_github_repository`, `push_to_github`, `pull_from_github`.
+
+Every mutating MCP call writes to SQLite WAL, logs a readable entry in **Changes**, and broadcasts live updates over WebSockets to all connected browser sessions.
 
 ---
 
 ## Architecture Overview
 
-The backend follows **Hexagonal / Clean Architecture** in strict TypeScript (`tsc --strict`) using Node.js 22's built-in `node:sqlite`, while the frontend isolates all platform modules inside `src/platform/`. For deep schemas, RBAC matrices, and internal contracts, see [PLATFORM_ARCHITECTURE.md](./PLATFORM_ARCHITECTURE.md).
-
-### System Architecture
+The backend follows **Hexagonal / Clean Architecture** in strict TypeScript (`tsc --strict`) using Node.js 22's built-in `node:sqlite`, while all platform frontend code is isolated inside `src/platform/`. For full SQLite schemas, security invariants, and RBAC tables, see [PLATFORM_ARCHITECTURE.md](./PLATFORM_ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR
@@ -118,27 +208,27 @@ flowchart LR
     Session["PlatformSessionContext\n+ RealtimeCollabClient"]
   end
 
-  subgraph Agents["External Clients"]
-    MCPClient["MCP Agents\n(Cursor, Claude, Windsurf, CLI)"]
+  subgraph External["External Integrations"]
+    MCPClient["MCP Clients\n(Cursor, Claude, Windsurf, CLI)"]
     GHRemote["GitHub / Enterprise API"]
-    LLMRemote["LLM API / Local Ollama"]
+    LLMRemote["LLM APIs / Local Ollama"]
   end
 
   subgraph Server["Unified Node.js 22 Server (:3000)"]
     HTTP["Express REST API\n(/api/v1/* + CSRF + RateLimit)"]
     WS["WebSocket Gateway\n(/ws Rooms & Presence)"]
-    MCP["Streamable HTTP MCP\n(/mcp · 21 Tools)"]
+    MCP["Streamable HTTP MCP\n(/mcp · 44 Tools)"]
 
     subgraph App["Application Services & Unified RBAC"]
       IAM["Identity & Workspace\nServices"]
       RBAC["AuthorizationService\n(owner/admin/editor/viewer)"]
-      DiagSvc["Diagram & SchemaMutation\nServices + DeltaReducer"]
+      DiagSvc["Diagram & SchemaMutation\nServices + SchemaAuditor"]
       AISvc["AiArchitectService\n& GitHubSyncService"]
     end
 
     Bus["InMemoryDomainEventBus"]
-    Vault["SecretVault\n(AES-256-GCM)"]
-    DB[("SQLite WAL\n13 Normalized Tables")]
+    Vault["SecretVault\n(AES-256-GCM · /app/data)"]
+    DB[("SQLite WAL\n14 Normalized Tables")]
   end
 
   Auth --> HTTP
@@ -156,6 +246,7 @@ flowchart LR
   WS --> DiagSvc
   MCP --> RBAC
   MCP --> DiagSvc
+  MCP --> AISvc
 
   DiagSvc --> Bus
   Bus --> WS
@@ -167,86 +258,39 @@ flowchart LR
   Vault --> DB
 ```
 
-### Real-Time Sync, Versioning & MCP Flow
+### Real-Time Sync, Versioning & GitOps Sequence
 
 ```mermaid
 sequenceDiagram
   participant User as Browser Editor
   participant WS as WebSocket Gateway
-  participant Svc as SchemaMutation / DiagramService
+  participant Svc as Diagram & SchemaMutation Services
+  participant GH as GitHubSyncService
   participant MCP as MCP / AI Agent
   participant DB as SQLite WAL
 
-  User->>WS: collab.delta (table/column/relationship update)
+  User->>WS: collab.delta (table/view/relationship/waypoints)
   WS->>Svc: applyDelta (RBAC write check)
-  Svc->>DB: Save document + debounced Change entry
+  Svc->>DB: Persist document + debounced Change log
   Svc-->>WS: Broadcast delta to room peers
 
   User->>Svc: POST /api/v1/diagrams/:id/versions
-  Svc->>DB: Snapshot manual version (latest_version + 1)
-  Svc-->>WS: diagram.version_created (updates Live · vX pill)
+  Svc->>DB: Snapshot manual Version (latest_version + 1)
+  Svc-->>WS: diagram.version_created (Live · vX badge)
 
-  MCP->>Svc: create_table / add_column (ddb_live_... + RBAC)
-  Svc->>DB: Persist updated schema + Change log
+  MCP->>Svc: create_view / add_index / create_version (ddb_live_...)
+  Svc->>DB: Persist schema & version + Change log
   Svc-->>WS: diagram.snapshot_replaced (live canvas update)
-```
 
-### Repository Structure
-
-```text
-drawdb-platform/
-├── backend/
-│   ├── src/
-│   │   ├── domain/           # Zod entities, typed errors, ports, deltaReducer, autoLayout
-│   │   ├── application/      # IAM, Workspaces, RBAC, Diagrams, Collab, Share, GitHub, AI
-│   │   ├── infrastructure/   # SQLite WAL repositories, SecretVault, PasswordHasher, Codecs, LLM & GitHub clients
-│   │   ├── interfaces/       # Express REST routers, WebSocketGateway, Streamable HTTP & stdio MCP
-│   │   ├── appServer.ts      # Unified HTTP/WS/MCP composition root & security headers
-│   │   └── main.ts           # Production entry point
-│   └── tests/                # 13 unit, integration, security & E2E test suites (18 tests)
-├── src/
-│   ├── App.jsx               # Minimal upstream hook: routes & PlatformSessionProvider
-│   ├── pages/Editor.jsx      # Minimal upstream hook: PlatformRootProvider & PlatformStateBridge
-│   ├── components/EditorCanvas/Relationship.jsx  # Minimal upstream hook: interactive line edit mode
-│   └── platform/             # Isolated enterprise frontend layer
-│       ├── api/              # Typed REST client with CSRF header & cookie credentials
-│       ├── i18n/             # Bilingual en / pt-BR dictionary & error localization
-│       ├── pages/            # AuthPortal, Dashboard Shell, Diagrams, Templates, Team, Integrations, API Keys, Settings
-│       ├── routes/           # RouteGuards & open-redirect sanitizer
-│       ├── routing/          # Pure orthogonal relationship segment dragging engine
-│       ├── session/          # Global session, workspace & preference sync provider
-│       ├── sync/             # Incoming delta & snapshot state bridge
-│       ├── ui/               # HeaderCollabBar, Versions/Changes, AI panel, GitHub modal, Share panel, Cursors
-│       └── ws/               # Reconnecting WebSocket client
-├── docs/screenshots/         # UI & workflow screenshots
-├── Dockerfile                # Multi-stage node:22-alpine runtime (non-root USER node)
-├── compose.yml               # Production Docker Compose stack with persistent volume & healthcheck
-└── .env.sample               # Documented environment variables
+  MCP->>GH: push_to_github (sql, dbml, json, mermaid + versions/vN/)
+  GH->>DB: Attach PR/commit metadata onto Version
 ```
 
 ---
 
-## Getting Started
+## Local Development
 
-### Option 1: Docker Compose (Recommended for Self-Hosting)
-
-```bash
-git clone https://github.com/DanielSantos08/drawdb-platform.git
-cd drawdb-platform
-cp .env.sample .env
-docker compose up --build -d
-```
-
-Once healthy, access the platform at `http://localhost:3000`:
-
-- **Web Portal & Dashboard:** `http://localhost:3000`
-- **REST API Health Check:** `http://localhost:3000/api/v1/health`
-- **WebSocket Collaboration:** `ws://localhost:3000/ws`
-- **MCP Server (Streamable HTTP):** `http://localhost:3000/mcp`
-
-> **First Run:** The very first account registered automatically becomes the **Instance Admin**. To lock the instance down to invite-only registration afterward, set `ALLOW_PUBLIC_SIGNUP=false` in `.env` and restart the container.
-
-### Option 2: Local Development (Node.js >= 22.5)
+Requires **Node.js >= 22.5**:
 
 ```bash
 npm install
@@ -255,7 +299,7 @@ npm --prefix backend install
 # Terminal 1 — Unified Backend (REST + WebSocket + MCP on :3000)
 npm run dev:server
 
-# Terminal 2 — Vite Frontend Dev Server with API/WS/MCP proxy (:5173)
+# Terminal 2 — Vite Frontend Dev Server with proxy (:5173)
 npm run dev
 ```
 
@@ -264,33 +308,23 @@ npm run dev
 ```bash
 npm run lint          # ESLint (--max-warnings 0)
 npm run build:all     # Production Vite build + Backend strict TypeScript build
-npm run test:backend  # All 13 backend unit, integration, security & E2E suites
+npm run test:backend  # 14 backend unit, integration, security & E2E suites (19 tests)
 ```
 
 ---
 
-## Connecting MCP Clients
+## Contributing & Forking
 
-Create a personal API key (`ddb_live_...`) under **Dashboard → API Keys & MCP** and add the server to your MCP-compatible client:
+Contributions, bug reports, security improvements, and derivative forks are welcome!
 
-```json
-{
-  "mcpServers": {
-    "drawdb-selfhosted": {
-      "url": "http://localhost:3000/mcp",
-      "headers": {
-        "Authorization": "Bearer ddb_live_YOUR_API_KEY"
-      }
-    }
-  }
-}
-```
+1. **Fork** [DanielSantos08/drawdb-platform](https://github.com/DanielSantos08/drawdb-platform) and create a branch (`git checkout -b feat/your-feature`).
+2. **Keep upstream isolation intact:** place platform changes in `backend/` or `src/platform/` to keep merges from `drawdb-io/drawdb` clean.
+3. **Use [Conventional Commits](https://www.conventionalcommits.org/)** in English (`feat(...)`, `fix(...)`, `docs(...)`, `refactor(...)`, `test(...)`, `chore(...)`).
+4. **Verify before opening a PR:** run `npm run lint`, `npm run build:all`, and `npm run test:backend`.
 
----
+> For core upstream ERD editor improvements, please also consider contributing upstream at [drawdb-io/drawdb](https://github.com/drawdb-io/drawdb) following [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-## Syncing with Official Upstream drawDB
-
-To pull upstream editor improvements into your clone or fork:
+You are free to **fork this fork** for your own team or open-source project under **AGPL-3.0**. To track both this repository and official upstream simultaneously:
 
 ```bash
 git remote add upstream https://github.com/drawdb-io/drawdb.git
@@ -300,41 +334,6 @@ git merge upstream/main
 
 ---
 
-## Contributing & Forking This Fork
-
-Contributions, issue reports, security hardening proposals, and derivative forks are all welcome!
-
-### How to Contribute to `DanielSantos08/drawdb-platform`
-
-1. **Fork this repository** on GitHub (`https://github.com/DanielSantos08/drawdb-platform`).
-2. **Create a feature or fix branch** from `main`:
-   ```bash
-   git checkout -b feat/your-feature-name
-   ```
-3. **Keep upstream isolation intact:** place new platform logic in `backend/` or `src/platform/` and avoid unnecessary edits to upstream drawDB core files.
-4. **Follow [Conventional Commits](https://www.conventionalcommits.org/)** in English (`feat(...)`, `fix(...)`, `docs(...)`, `refactor(...)`, `test(...)`, `chore(...)`).
-5. **Run all verification checks** before opening your Pull Request:
-   ```bash
-   npm run lint
-   npm run build:all
-   npm run test:backend
-   ```
-6. **Open a Pull Request** describing the motivation, behavior changes, and screenshots for UI updates.
-
-> Want to contribute to the upstream core ERD editor itself? Please follow the official guidelines in [CONTRIBUTING.md](./CONTRIBUTING.md) and open a PR on [drawdb-io/drawdb](https://github.com/drawdb-io/drawdb).
-
-### Forking This Fork
-
-You are free and encouraged to **fork `DanielSantos08/drawdb-platform`** for your own team, organization, or open-source project under the terms of the AGPL-3.0 license. You can track both this repository and the official upstream simultaneously via separate Git remotes (`origin`, `platform`, `upstream`).
-
----
-
 ## License
 
-This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**, inherited from the official [drawdb-io/drawdb](https://github.com/drawdb-io/drawdb) repository. See [LICENSE](./LICENSE) for the full text.
-
-In summary:
-
-- You may use, self-host, modify, distribute, and fork this software (including for internal or commercial use).
-- You must preserve the original copyright notices and the `LICENSE` file.
-- If you run a modified version as a network service accessible to external users, the AGPL-3.0 requires making the corresponding modified source code available to those users under the same license.
+Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**, inherited from [drawdb-io/drawdb](https://github.com/drawdb-io/drawdb). See [LICENSE](./LICENSE) for full details.
