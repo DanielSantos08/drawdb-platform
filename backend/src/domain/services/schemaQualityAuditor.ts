@@ -1,4 +1,8 @@
-import type { DiagramDocument, DiagramTable } from "../entities/diagram.js";
+import {
+  getRelationshipFieldPairs,
+  type DiagramDocument,
+  type DiagramTable,
+} from "../entities/diagram.js";
 
 export type SchemaAuditSeverity = "error" | "warning" | "info";
 
@@ -64,14 +68,46 @@ function isCamelOrPascalCase(name: string): boolean {
   return /[a-z][A-Z]/.test(name) || /^[A-Z][a-z]/.test(name);
 }
 
-function hasIndexCoveringColumn(table: DiagramTable, columnName: string): boolean {
-  const needle = columnName.toLowerCase();
-  return (table.indices ?? []).some(
-    (idx) =>
-      Array.isArray(idx.fields) &&
-      idx.fields.length > 0 &&
-      idx.fields[0]!.toLowerCase() === needle,
-  );
+function hasIndexCoveringColumns(
+  table: DiagramTable,
+  columnNames: string[],
+): boolean {
+  if (columnNames.length === 0) return true;
+  const target = columnNames.map((c) => c.toLowerCase());
+
+  // Composite/single PK covers any ordered prefix of its columns
+  const pkCols = table.fields
+    .filter((f) => f.primary)
+    .map((f) => f.name.toLowerCase());
+  if (
+    pkCols.length >= target.length &&
+    target.every((col, i) => pkCols[i] === col)
+  ) {
+    return true;
+  }
+
+  // Single-column UNIQUE covers a single-column FK
+  if (target.length === 1) {
+    const field = table.fields.find((f) => f.name.toLowerCase() === target[0]);
+    if (field?.unique) return true;
+  }
+
+  // Table-level unique constraints
+  const uniqueMatch = (table.uniqueConstraints ?? []).some((uc) => {
+    if (!Array.isArray(uc.fields) || uc.fields.length < target.length) {
+      return false;
+    }
+    return target.every((col, i) => uc.fields[i]!.toLowerCase() === col);
+  });
+  if (uniqueMatch) return true;
+
+  // Secondary indexes whose leading columns match the FK columns in order
+  return (table.indices ?? []).some((idx) => {
+    if (!Array.isArray(idx.fields) || idx.fields.length < target.length) {
+      return false;
+    }
+    return target.every((col, i) => idx.fields[i]!.toLowerCase() === col);
+  });
 }
 
 /**
@@ -208,52 +244,60 @@ export function auditSchemaQuality(doc: DiagramDocument): SchemaAuditReport {
     }
   }
 
-  // Foreign-key integrity & indexing checks
+  // Foreign-key integrity & indexing checks (supports both single and composite FKs)
   for (const rel of doc.references) {
     const startTable = tableById.get(rel.startTableId);
     const endTable = tableById.get(rel.endTableId);
     if (!startTable || !endTable) continue;
 
-    const startField = startTable.fields.find(
-      (f) => String(f.id) === String(rel.startFieldId),
-    );
-    const endField = endTable.fields.find(
-      (f) => String(f.id) === String(rel.endFieldId),
-    );
-    if (!startField || !endField) continue;
+    const pairs = getRelationshipFieldPairs(rel);
+    const resolvedPairs: Array<{ start: DiagramTable["fields"][number]; end: DiagramTable["fields"][number] }> = [];
+    for (const pair of pairs) {
+      const startField = startTable.fields.find(
+        (f) => String(f.id) === String(pair.startFieldId),
+      );
+      const endField = endTable.fields.find(
+        (f) => String(f.id) === String(pair.endFieldId),
+      );
+      if (!startField || !endField) continue;
+      resolvedPairs.push({ start: startField, end: endField });
 
-    const normStart = normalizeComparableType(startField.type);
-    const normEnd = normalizeComparableType(endField.type);
-    if (normStart !== normEnd) {
-      findings.push({
-        severity: "error",
-        rule: "FK_TYPE_MISMATCH",
-        table: startTable.name,
-        column: startField.name,
-        relationship: rel.name,
-        message: `Foreign key "${startTable.name}.${startField.name}" (${startField.type}) does not match referenced column "${endTable.name}.${endField.name}" (${endField.type}).`,
-        suggestion: `Align the data types between "${startTable.name}.${startField.name}" and "${endTable.name}.${endField.name}".`,
-      });
+      const normStart = normalizeComparableType(startField.type);
+      const normEnd = normalizeComparableType(endField.type);
+      if (normStart !== normEnd) {
+        findings.push({
+          severity: "error",
+          rule: "FK_TYPE_MISMATCH",
+          table: startTable.name,
+          column: startField.name,
+          relationship: rel.name,
+          message: `Foreign key "${startTable.name}.${startField.name}" (${startField.type}) does not match referenced column "${endTable.name}.${endField.name}" (${endField.type}).`,
+          suggestion: `Align the data types between "${startTable.name}.${startField.name}" and "${endTable.name}.${endField.name}".`,
+        });
+      }
     }
 
-    // Child FK column should have an index unless it is already PK or UNIQUE
+    if (resolvedPairs.length === 0) continue;
+
+    // Child FK column(s) should be covered by a PK, UNIQUE, or index in order
     const childTable =
       rel.cardinality === "one_to_many" ? endTable : startTable;
-    const childField =
-      rel.cardinality === "one_to_many" ? endField : startField;
-    if (
-      !childField.primary &&
-      !childField.unique &&
-      !hasIndexCoveringColumn(childTable, childField.name)
-    ) {
+    const childCols = resolvedPairs.map((p) =>
+      rel.cardinality === "one_to_many" ? p.end.name : p.start.name,
+    );
+    if (!hasIndexCoveringColumns(childTable, childCols)) {
+      const colLabel = childCols.join(", ");
       findings.push({
         severity: "warning",
         rule: "FK_UNINDEXED",
         table: childTable.name,
-        column: childField.name,
+        column: colLabel,
         relationship: rel.name,
-        message: `Foreign key column "${childTable.name}.${childField.name}" has no supporting index.`,
-        suggestion: `Add an index on "${childTable.name}(${childField.name})" using add_index to accelerate JOINs and CASCADE deletes.`,
+        message:
+          childCols.length > 1
+            ? `Composite foreign key "${childTable.name}(${colLabel})" has no supporting index.`
+            : `Foreign key column "${childTable.name}.${colLabel}" has no supporting index.`,
+        suggestion: `Add an index on "${childTable.name}(${colLabel})" using add_index to accelerate JOINs and CASCADE deletes.`,
       });
     }
   }

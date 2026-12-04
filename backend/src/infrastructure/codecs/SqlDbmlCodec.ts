@@ -2,11 +2,13 @@ import { Parser, exporter, importer } from "@dbml/core";
 import { nanoid } from "nanoid";
 import {
   createEmptyDiagramDocument,
+  getRelationshipFieldPairs,
   type Cardinality,
   type DatabaseDialect,
   type DiagramDocument,
   type DiagramRelationship,
   type DiagramTable,
+  type RelationshipFieldPair,
   type TableField,
 } from "../../domain/entities/diagram.js";
 import type { ISchemaCodec } from "../../domain/ports/repositories.js";
@@ -239,6 +241,9 @@ export class SqlDbmlCodec implements ISchemaCodec {
     const tableMap = new Map(doc.tables.map((t) => [t.id, t]));
 
     for (const table of doc.tables) {
+      const pkFields = table.fields.filter((f) => f.primary);
+      const isCompositePk = pkFields.length > 1;
+
       lines.push(`Table ${escapeIdentifier(table.name)} {`);
       for (const field of table.fields) {
         const rawType = (field.type || "VARCHAR").replace(/\s+/g, "_");
@@ -248,9 +253,14 @@ export class SqlDbmlCodec implements ISchemaCodec {
             : rawType;
 
         const settings: string[] = [];
-        if (field.primary) settings.push("pk");
-        if (field.increment) settings.push("increment");
-        if (field.notNull && !field.primary) settings.push("not null");
+        if (field.primary && !isCompositePk) settings.push("pk");
+        if (field.increment && !isCompositePk) settings.push("increment");
+        if (
+          (field.notNull && !field.primary) ||
+          (field.primary && isCompositePk)
+        ) {
+          settings.push("not null");
+        }
         if (field.unique && !field.primary) settings.push("unique");
         if (field.default && field.default.trim() !== "") {
           settings.push(`default: \`${field.default}\``);
@@ -263,11 +273,29 @@ export class SqlDbmlCodec implements ISchemaCodec {
         lines.push(`  ${escapeIdentifier(field.name)} ${typeStr}${attrBlock}`);
       }
 
-      if (table.indices && table.indices.length > 0) {
+      const pkColKey = isCompositePk
+        ? pkFields.map((f) => f.name.toLowerCase()).join(",")
+        : "";
+      const nonPkIndices = (table.indices ?? []).filter((idx) => {
+        if (!idx.fields?.length) return false;
+        if (
+          isCompositePk &&
+          idx.fields.map((c) => c.toLowerCase()).join(",") === pkColKey
+        ) {
+          return false;
+        }
+        return true;
+      });
+
+      if (isCompositePk || nonPkIndices.length > 0) {
         lines.push("");
         lines.push("  Indexes {");
-        for (const idx of table.indices) {
-          if (!idx.fields?.length) continue;
+        if (isCompositePk) {
+          lines.push(
+            `    (${pkFields.map((f) => escapeIdentifier(f.name)).join(", ")}) [pk]`,
+          );
+        }
+        for (const idx of nonPkIndices) {
           const cols =
             idx.fields.length === 1
               ? escapeIdentifier(idx.fields[0]!)
@@ -293,13 +321,21 @@ export class SqlDbmlCodec implements ISchemaCodec {
       const endTable = tableMap.get(ref.endTableId);
       if (!startTable || !endTable) continue;
 
-      const startField = startTable.fields.find(
-        (f) => String(f.id) === String(ref.startFieldId),
-      );
-      const endField = endTable.fields.find(
-        (f) => String(f.id) === String(ref.endFieldId),
-      );
-      if (!startField || !endField) continue;
+      const pairs = getRelationshipFieldPairs(ref);
+      const resolvedPairs: Array<{ start: TableField; end: TableField }> = [];
+      for (const pair of pairs) {
+        const startField = startTable.fields.find(
+          (f) => String(f.id) === String(pair.startFieldId),
+        );
+        const endField = endTable.fields.find(
+          (f) => String(f.id) === String(pair.endFieldId),
+        );
+        if (!startField || !endField) break;
+        resolvedPairs.push({ start: startField, end: endField });
+      }
+      if (resolvedPairs.length === 0 || resolvedPairs.length !== pairs.length) {
+        continue;
+      }
 
       const operator =
         ref.cardinality === "one_to_one"
@@ -318,8 +354,17 @@ export class SqlDbmlCodec implements ISchemaCodec {
       const actionSuffix = actions.length > 0 ? ` [${actions.join(", ")}]` : "";
       const refName = ref.name ? ` ${escapeIdentifier(ref.name)}` : "";
 
+      const startSpec =
+        resolvedPairs.length === 1
+          ? escapeIdentifier(resolvedPairs[0]!.start.name)
+          : `(${resolvedPairs.map((p) => escapeIdentifier(p.start.name)).join(", ")})`;
+      const endSpec =
+        resolvedPairs.length === 1
+          ? escapeIdentifier(resolvedPairs[0]!.end.name)
+          : `(${resolvedPairs.map((p) => escapeIdentifier(p.end.name)).join(", ")})`;
+
       lines.push(
-        `Ref${refName}: ${escapeIdentifier(startTable.name)}.${escapeIdentifier(startField.name)} ${operator} ${escapeIdentifier(endTable.name)}.${escapeIdentifier(endField.name)}${actionSuffix}`,
+        `Ref${refName}: ${escapeIdentifier(startTable.name)}.${startSpec} ${operator} ${escapeIdentifier(endTable.name)}.${endSpec}${actionSuffix}`,
       );
     }
 
@@ -358,37 +403,107 @@ export class SqlDbmlCodec implements ISchemaCodec {
       statements.push(doc.sqlHeader.trim());
     }
 
-    for (const table of doc.tables) {
+    // Order parent tables before child tables when acyclic
+    const deps = new Map<string, Set<string>>();
+    for (const t of doc.tables) deps.set(t.id, new Set());
+    for (const ref of doc.references) {
+      const childId =
+        ref.cardinality === "one_to_many" ? ref.endTableId : ref.startTableId;
+      const parentId =
+        ref.cardinality === "one_to_many" ? ref.startTableId : ref.endTableId;
+      if (childId !== parentId && tableMap.has(childId) && tableMap.has(parentId)) {
+        deps.get(childId)!.add(parentId);
+      }
+    }
+    const orderedTables: DiagramTable[] = [];
+    const visited = new Set<string>();
+    const visiting = new Set<string>();
+    const visit = (table: DiagramTable) => {
+      if (visited.has(table.id) || visiting.has(table.id)) return;
+      visiting.add(table.id);
+      for (const depId of deps.get(table.id) ?? []) {
+        const depTable = tableMap.get(depId);
+        if (depTable) visit(depTable);
+      }
+      visiting.delete(table.id);
+      visited.add(table.id);
+      orderedTables.push(table);
+    };
+    for (const t of doc.tables) visit(t);
+
+    for (const table of orderedTables) {
       const colLines: string[] = [];
+      const pkFields = table.fields.filter((f) => f.primary);
+      const isCompositePk = pkFields.length > 1;
+
       for (const field of table.fields) {
         const typeStr =
-          field.increment && field.primary
+          field.increment && field.primary && !isCompositePk
             ? "INTEGER"
             : field.size != null && String(field.size) !== ""
               ? `${field.type}(${field.size})`
               : field.type;
-        const parts = [`  "${field.name}" ${typeStr}`];
-        if (field.primary) parts.push("PRIMARY KEY");
-        if (field.increment && field.primary) parts.push("AUTOINCREMENT");
-        if (field.notNull && !field.primary) parts.push("NOT NULL");
+        const parts = [`  ${quoteSqlIdentifier(field.name, "sqlite")} ${typeStr}`];
+        if (field.primary && !isCompositePk) parts.push("PRIMARY KEY");
+        if (field.increment && field.primary && !isCompositePk) {
+          parts.push("AUTOINCREMENT");
+        }
+        if ((field.notNull && !field.primary) || (field.primary && isCompositePk)) {
+          parts.push("NOT NULL");
+        }
         if (field.unique && !field.primary) parts.push("UNIQUE");
         if (field.default) parts.push(`DEFAULT ${field.default}`);
         colLines.push(parts.join(" "));
       }
 
+      if (isCompositePk) {
+        colLines.push(
+          `  PRIMARY KEY (${pkFields.map((f) => quoteSqlIdentifier(f.name, "sqlite")).join(", ")})`,
+        );
+      }
+
+      for (const uc of table.uniqueConstraints ?? []) {
+        if (!uc.fields?.length) continue;
+        const prefix = uc.name?.trim()
+          ? `CONSTRAINT ${quoteSqlIdentifier(uc.name.trim(), "sqlite")} `
+          : "";
+        colLines.push(
+          `  ${prefix}UNIQUE (${uc.fields.map((c) => quoteSqlIdentifier(c, "sqlite")).join(", ")})`,
+        );
+      }
+
       const outgoingRefs = doc.references.filter(
-        (r) => r.startTableId === table.id,
+        (r) =>
+          (r.startTableId === table.id && r.cardinality !== "one_to_many") ||
+          (r.endTableId === table.id && r.cardinality === "one_to_many"),
       );
       for (const ref of outgoingRefs) {
-        const targetTable = tableMap.get(ref.endTableId);
-        const startField = table.fields.find(
-          (f) => String(f.id) === String(ref.startFieldId),
+        const reversed = ref.cardinality === "one_to_many";
+        const parentTable = tableMap.get(
+          reversed ? ref.startTableId : ref.endTableId,
         );
-        const endField = targetTable?.fields.find(
-          (f) => String(f.id) === String(ref.endFieldId),
-        );
-        if (targetTable && startField && endField) {
-          let fk = `  FOREIGN KEY ("${startField.name}") REFERENCES "${targetTable.name}" ("${endField.name}")`;
+        if (!parentTable) continue;
+
+        const pairs = getRelationshipFieldPairs(ref);
+        const childCols: string[] = [];
+        const parentCols: string[] = [];
+        for (const pair of pairs) {
+          const childFieldId = reversed ? pair.endFieldId : pair.startFieldId;
+          const parentFieldId = reversed ? pair.startFieldId : pair.endFieldId;
+          const cf = table.fields.find((f) => String(f.id) === String(childFieldId));
+          const pf = parentTable.fields.find(
+            (f) => String(f.id) === String(parentFieldId),
+          );
+          if (!cf || !pf) break;
+          childCols.push(quoteSqlIdentifier(cf.name, "sqlite"));
+          parentCols.push(quoteSqlIdentifier(pf.name, "sqlite"));
+        }
+
+        if (childCols.length > 0 && childCols.length === pairs.length) {
+          const constraintPrefix = ref.name?.trim()
+            ? `CONSTRAINT ${quoteSqlIdentifier(ref.name.trim(), "sqlite")} `
+            : "";
+          let fk = `  ${constraintPrefix}FOREIGN KEY (${childCols.join(", ")}) REFERENCES ${quoteSqlIdentifier(parentTable.name, "sqlite")} (${parentCols.join(", ")})`;
           if (ref.deleteConstraint && ref.deleteConstraint !== "No action") {
             fk += ` ON DELETE ${ref.deleteConstraint.toUpperCase()}`;
           }
@@ -400,8 +515,16 @@ export class SqlDbmlCodec implements ISchemaCodec {
       }
 
       statements.push(
-        `CREATE TABLE "${table.name}" (\n${colLines.join(",\n")}\n);`,
+        `CREATE TABLE ${quoteSqlIdentifier(table.name, "sqlite")} (\n${colLines.join(",\n")}\n);`,
       );
+
+      for (const idx of table.indices ?? []) {
+        if (!idx.fields?.length) continue;
+        const idxName = idx.name?.trim() || `${table.name}_${idx.fields.join("_")}_idx`;
+        statements.push(
+          `CREATE ${idx.unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${quoteSqlIdentifier(idxName, "sqlite")} ON ${quoteSqlIdentifier(table.name, "sqlite")} (${idx.fields.map((f) => quoteSqlIdentifier(f, "sqlite")).join(", ")});`,
+        );
+      }
     }
 
     return statements.join("\n\n");
@@ -499,23 +622,35 @@ export class SqlDbmlCodec implements ISchemaCodec {
         },
       );
 
-      const indices = (tAst.indexes ?? []).map(
-        (
-          idxAst: {
-            name?: string;
-            unique?: boolean;
-            columns?: Array<{ value?: string }>;
-          },
-          i: number,
-        ) => ({
+      const compositePkColNames = new Set<string>();
+      const rawIndexes = tAst.indexes ?? [];
+      for (const idxAst of rawIndexes) {
+        if (Boolean(idxAst.pk)) {
+          for (const col of idxAst.columns ?? []) {
+            if (col.value) compositePkColNames.add(col.value.toLowerCase());
+          }
+        }
+      }
+
+      if (compositePkColNames.size > 0) {
+        for (const field of fields) {
+          if (compositePkColNames.has(field.name.toLowerCase())) {
+            field.primary = true;
+            field.notNull = true;
+          }
+        }
+      }
+
+      const indices = rawIndexes
+        .filter((idxAst) => !idxAst.pk)
+        .map((idxAst, i: number) => ({
           id: i,
           name: idxAst.name || `${tAst.name}_idx_${i}`,
           unique: Boolean(idxAst.unique),
           fields: (idxAst.columns ?? [])
             .map((c) => c.value ?? "")
             .filter(Boolean),
-        }),
-      );
+        }));
 
       const commentText =
         typeof tAst.note === "string"
@@ -540,33 +675,75 @@ export class SqlDbmlCodec implements ISchemaCodec {
       tableByName.set(table.name.toLowerCase(), table);
     }
 
+    const isManyRel = (rel?: string) => Boolean(rel && rel.includes("*"));
+    const isOptionalOneRel = (rel?: string) => rel === "0..1";
+
     for (const refAst of schema.refs ?? []) {
       const endpoints = refAst.endpoints ?? [];
       if (endpoints.length < 2) continue;
-      const epStart = endpoints[0]!;
-      const epEnd = endpoints[1]!;
+      const ep0 = endpoints[0]!;
+      const ep1 = endpoints[1]!;
+
+      // Normalize direction so startTable is the FK-holding child table and
+      // endTable is the referenced parent table (matching drawDB's convention).
+      let epStart = ep0;
+      let epEnd = ep1;
+      let cardinality: Cardinality = "many_to_one";
+
+      if (ep0.relation === "1" && isManyRel(ep1.relation)) {
+        epStart = ep1;
+        epEnd = ep0;
+        cardinality = "many_to_one";
+      } else if (isManyRel(ep0.relation) && ep1.relation === "1") {
+        epStart = ep0;
+        epEnd = ep1;
+        cardinality = "many_to_one";
+      } else if (ep0.relation === "1" && isOptionalOneRel(ep1.relation)) {
+        epStart = ep1;
+        epEnd = ep0;
+        cardinality = "one_to_one";
+      } else if (isOptionalOneRel(ep0.relation) && ep1.relation === "1") {
+        epStart = ep0;
+        epEnd = ep1;
+        cardinality = "one_to_one";
+      } else if (ep0.relation === "1" && ep1.relation === "1") {
+        epStart = ep0;
+        epEnd = ep1;
+        cardinality = "one_to_one";
+      } else if (isManyRel(ep1.relation) && !isManyRel(ep0.relation)) {
+        epStart = ep1;
+        epEnd = ep0;
+        cardinality = "many_to_one";
+      }
 
       const startTable = tableByName.get(String(epStart.tableName).toLowerCase());
       const endTable = tableByName.get(String(epEnd.tableName).toLowerCase());
       if (!startTable || !endTable) continue;
 
-      const startColName = epStart.fieldNames?.[0];
-      const endColName = epEnd.fieldNames?.[0];
-      const startField = startTable.fields.find(
-        (f) => f.name.toLowerCase() === String(startColName).toLowerCase(),
-      );
-      const endField = endTable.fields.find(
-        (f) => f.name.toLowerCase() === String(endColName).toLowerCase(),
-      );
-      if (!startField || !endField) continue;
+      const startColNames = epStart.fieldNames ?? [];
+      const endColNames = epEnd.fieldNames ?? [];
+      if (
+        startColNames.length === 0 ||
+        startColNames.length !== endColNames.length
+      ) {
+        continue;
+      }
 
-      let cardinality: Cardinality = "many_to_one";
-      if (epStart.relation === "1" && epEnd.relation === "1") {
-        cardinality = "one_to_one";
-      } else if (epStart.relation === "1" && epEnd.relation === "*") {
-        cardinality = "one_to_many";
-      } else {
-        cardinality = "many_to_one";
+      const fieldPairs: RelationshipFieldPair[] = [];
+      let firstStartField: TableField | undefined;
+      for (let i = 0; i < startColNames.length; i++) {
+        const sf = startTable.fields.find(
+          (f) => f.name.toLowerCase() === String(startColNames[i]).toLowerCase(),
+        );
+        const ef = endTable.fields.find(
+          (f) => f.name.toLowerCase() === String(endColNames[i]).toLowerCase(),
+        );
+        if (!sf || !ef) break;
+        if (!firstStartField) firstStartField = sf;
+        fieldPairs.push({ startFieldId: sf.id, endFieldId: ef.id });
+      }
+      if (fieldPairs.length !== startColNames.length || !firstStartField) {
+        continue;
       }
 
       const normalizeAction = (raw?: string): string => {
@@ -583,11 +760,12 @@ export class SqlDbmlCodec implements ISchemaCodec {
         id: nanoid(10),
         name:
           refAst.name ||
-          `fk_${startTable.name}_${startField.name}_${endTable.name}`,
+          `fk_${startTable.name}_${firstStartField.name}_${endTable.name}`,
         startTableId: startTable.id,
-        startFieldId: startField.id,
+        startFieldId: fieldPairs[0]!.startFieldId,
         endTableId: endTable.id,
-        endFieldId: endField.id,
+        endFieldId: fieldPairs[0]!.endFieldId,
+        fields: fieldPairs,
         cardinality,
         updateConstraint: normalizeAction(refAst.onUpdate),
         deleteConstraint: normalizeAction(refAst.onDelete),
@@ -604,7 +782,14 @@ export class SqlDbmlCodec implements ISchemaCodec {
     dialect: DatabaseDialect = "postgresql",
   ): DiagramDocument {
     const importFormat = mapDialectToDbmlImportFormat(dialect);
-    const convertedDbml = importer.import(sqlSource, importFormat);
+    const normalizedSql =
+      dialect === "sqlite"
+        ? sqlSource
+            .replace(/\bAUTOINCREMENT\b/gi, "AUTO_INCREMENT")
+            .replace(/\bWITHOUT\s+ROWID\b/gi, "")
+            .replace(/\)\s*STRICT\s*;/gi, ");")
+        : sqlSource;
+    const convertedDbml = importer.import(normalizedSql, importFormat);
     return this.importDbml(convertedDbml, dialect);
   }
 }

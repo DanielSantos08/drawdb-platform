@@ -204,15 +204,17 @@ const SCHEMA_WRITE_TOOLS: LlmToolDefinition[] = [
   {
     name: "create_relationship",
     description:
-      "Create a foreign-key relationship linking fromTable.fromColumn to toTable.toColumn.",
+      "Create a single-column or composite foreign-key relationship. Use fromColumn/toColumn for single FKs or fromColumns/toColumns arrays for composite FKs (e.g. ['tenant_id', 'user_id']).",
     parameters: {
       type: "object",
       properties: {
         name: { type: "string" },
         fromTable: { type: "string" },
         fromColumn: { type: "string" },
+        fromColumns: { type: "array", items: { type: "string" } },
         toTable: { type: "string" },
         toColumn: { type: "string" },
+        toColumns: { type: "array", items: { type: "string" } },
         cardinality: {
           type: "string",
           enum: ["one_to_one", "one_to_many", "many_to_one"],
@@ -226,7 +228,7 @@ const SCHEMA_WRITE_TOOLS: LlmToolDefinition[] = [
           enum: ["No action", "Restrict", "Cascade", "Set null", "Set default"],
         },
       },
-      required: ["fromTable", "fromColumn", "toTable", "toColumn"],
+      required: ["fromTable", "toTable"],
     },
   },
   {
@@ -1193,13 +1195,23 @@ export class AiArchitectService {
           );
         }
         case "create_relationship": {
+          const fromCols = Array.isArray(args.fromColumns)
+            ? args.fromColumns.map((c) => String(c))
+            : undefined;
+          const toCols = Array.isArray(args.toColumns)
+            ? args.toColumns.map((c) => String(c))
+            : undefined;
           const res = this.schemaMutationService.createRelationship({
             diagramId,
             name: typeof args.name === "string" ? args.name : undefined,
             fromTable: String(args.fromTable ?? ""),
-            fromColumn: String(args.fromColumn ?? ""),
+            fromColumn:
+              typeof args.fromColumn === "string" ? args.fromColumn : undefined,
+            fromColumns: fromCols,
             toTable: String(args.toTable ?? ""),
-            toColumn: String(args.toColumn ?? ""),
+            toColumn:
+              typeof args.toColumn === "string" ? args.toColumn : undefined,
+            toColumns: toCols,
             cardinality: (args.cardinality as Cardinality) || "many_to_one",
             onDelete: (args.onDelete as ReferentialAction) || "No action",
             onUpdate: (args.onUpdate as ReferentialAction) || "No action",

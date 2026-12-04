@@ -322,6 +322,21 @@ export function createEmptyDiagramDocument(
   };
 }
 
+export function getRelationshipFieldPairs(
+  ref: Pick<DiagramRelationship, "startFieldId" | "endFieldId" | "fields">,
+): RelationshipFieldPair[] {
+  if (Array.isArray(ref.fields) && ref.fields.length > 0) {
+    return ref.fields.filter(
+      (pair): pair is RelationshipFieldPair =>
+        Boolean(pair?.startFieldId && pair?.endFieldId),
+    );
+  }
+  if (ref.startFieldId && ref.endFieldId) {
+    return [{ startFieldId: ref.startFieldId, endFieldId: ref.endFieldId }];
+  }
+  return [];
+}
+
 export function normalizeDiagramDocument(
   raw: Partial<DiagramDocument> & { relationships?: DiagramRelationship[]; subjectAreas?: DiagramArea[] },
 ): DiagramDocument {

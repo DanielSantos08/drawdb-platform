@@ -666,14 +666,32 @@ export function createDrawDbMcpServer(
     "create_relationship",
     {
       description:
-        "Create a foreign-key relationship between two columns by table and column names (e.g. orders.user_id -> users.id).",
+        "Create a single-column or composite foreign-key relationship (e.g. orders.user_id -> users.id or composite orders.(tenant_id, user_id) -> users.(tenant_id, user_id)).",
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
         name: z.string().optional().describe("Optional constraint name"),
         fromTable: z.string().describe("Referencing (child) table name or ID"),
-        fromColumn: z.string().describe("Referencing column name or ID"),
+        fromColumn: z
+          .string()
+          .optional()
+          .describe("Single referencing column name or ID"),
+        fromColumns: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Ordered referencing columns for a composite FK (e.g. ['tenant_id', 'user_id'])",
+          ),
         toTable: z.string().describe("Referenced (parent) table name or ID"),
-        toColumn: z.string().describe("Referenced column name or ID"),
+        toColumn: z
+          .string()
+          .optional()
+          .describe("Single referenced column name or ID"),
+        toColumns: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Ordered referenced columns for a composite FK matching fromColumns",
+          ),
         cardinality: CardinalitySchema.default("many_to_one").describe(
           "Relationship cardinality",
         ),
@@ -690,8 +708,10 @@ export function createDrawDbMcpServer(
       name,
       fromTable,
       fromColumn,
+      fromColumns,
       toTable,
       toColumn,
+      toColumns,
       cardinality,
       onDelete,
       onUpdate,
@@ -703,8 +723,10 @@ export function createDrawDbMcpServer(
           name,
           fromTable,
           fromColumn,
+          fromColumns,
           toTable,
           toColumn,
+          toColumns,
           cardinality,
           onDelete,
           onUpdate,

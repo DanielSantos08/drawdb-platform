@@ -851,9 +851,11 @@ export class SchemaMutationService {
     diagramId: string;
     name?: string;
     fromTable: string;
-    fromColumn: string;
+    fromColumn?: string;
+    fromColumns?: string[];
     toTable: string;
-    toColumn: string;
+    toColumn?: string;
+    toColumns?: string[];
     cardinality?: Cardinality;
     onUpdate?: ReferentialAction;
     onDelete?: ReferentialAction;
@@ -876,12 +878,6 @@ export class SchemaMutationService {
             `Source table "${params.fromTable}" not found.`,
           );
         }
-        const startField = findFieldByRef(startTable, params.fromColumn);
-        if (!startField) {
-          throw new SchemaValidationError(
-            `Source column "${params.fromColumn}" not found in "${startTable.name}".`,
-          );
-        }
 
         const endTable = findTableByRef(doc, params.toTable);
         if (!endTable) {
@@ -889,22 +885,65 @@ export class SchemaMutationService {
             `Target table "${params.toTable}" not found.`,
           );
         }
-        const endField = findFieldByRef(endTable, params.toColumn);
-        if (!endField) {
+
+        const rawFromCols =
+          Array.isArray(params.fromColumns) && params.fromColumns.length > 0
+            ? params.fromColumns
+            : params.fromColumn
+              ? [params.fromColumn]
+              : [];
+        const rawToCols =
+          Array.isArray(params.toColumns) && params.toColumns.length > 0
+            ? params.toColumns
+            : params.toColumn
+              ? [params.toColumn]
+              : [];
+
+        if (rawFromCols.length === 0 || rawToCols.length === 0) {
           throw new SchemaValidationError(
-            `Target column "${params.toColumn}" not found in "${endTable.name}".`,
+            "Both source and target column(s) are required to create a relationship.",
           );
         }
+        if (rawFromCols.length !== rawToCols.length) {
+          throw new SchemaValidationError(
+            `Composite foreign key column count mismatch: ${rawFromCols.length} source column(s) vs ${rawToCols.length} target column(s).`,
+          );
+        }
+
+        const resolvedPairs = rawFromCols.map((fromColRef, idx) => {
+          const sf = findFieldByRef(startTable, fromColRef);
+          if (!sf) {
+            throw new SchemaValidationError(
+              `Source column "${fromColRef}" not found in "${startTable.name}".`,
+            );
+          }
+          const toColRef = rawToCols[idx]!;
+          const ef = findFieldByRef(endTable, toColRef);
+          if (!ef) {
+            throw new SchemaValidationError(
+              `Target column "${toColRef}" not found in "${endTable.name}".`,
+            );
+          }
+          return { startField: sf, endField: ef };
+        });
+
+        const firstPair = resolvedPairs[0]!;
+        const startColNames = resolvedPairs.map((p) => p.startField.name);
+        const endColNames = resolvedPairs.map((p) => p.endField.name);
 
         createdRel = {
           id: nanoid(10),
           name:
             params.name?.trim() ||
-            `fk_${startTable.name}_${startField.name}_${endTable.name}`,
+            `fk_${startTable.name}_${startColNames.join("_")}_${endTable.name}`,
           startTableId: startTable.id,
-          startFieldId: startField.id,
+          startFieldId: firstPair.startField.id,
           endTableId: endTable.id,
-          endFieldId: endField.id,
+          endFieldId: firstPair.endField.id,
+          fields: resolvedPairs.map((p) => ({
+            startFieldId: p.startField.id,
+            endFieldId: p.endField.id,
+          })),
           cardinality: params.cardinality ?? "many_to_one",
           updateConstraint: params.onUpdate ?? "No action",
           deleteConstraint: params.onDelete ?? "No action",
@@ -912,13 +951,22 @@ export class SchemaMutationService {
 
         doc.references.push(createdRel);
 
+        const fromLabel =
+          startColNames.length > 1
+            ? `(${startColNames.join(", ")})`
+            : startColNames[0]!;
+        const toLabel =
+          endColNames.length > 1
+            ? `(${endColNames.join(", ")})`
+            : endColNames[0]!;
+
         return this.diagramService.saveSnapshot({
           id: current.id,
           name: current.name,
           document: doc,
           actor,
           source: actor.kind === "mcp-agent" ? "mcp" : "editor",
-          summary: `Linked ${startTable.name}.${startField.name} -> ${endTable.name}.${endField.name}`,
+          summary: `Linked ${startTable.name}.${fromLabel} -> ${endTable.name}.${toLabel}`,
         });
       },
     );
