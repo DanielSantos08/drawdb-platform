@@ -291,8 +291,8 @@ describe("MCP Server Read/Write Protocol + Real-Time Domain Event Broadcast", ()
         arguments: { diagramId, format: "sql", dialect: "postgresql" },
       });
       const ddl = (exportRes.content as Array<{ text: string }>)[0]!.text;
-      assert.match(ddl, /CREATE TABLE\s+"?tenants"?/i);
-      assert.match(ddl, /CREATE TABLE\s+"?memberships"?/i);
+      assert.match(ddl, /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"?tenants"?/i);
+      assert.match(ddl, /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"?memberships"?/i);
       assert.match(ddl, /FOREIGN KEY/i);
 
       // 5. Verify live broadcast events were emitted for WebSocket subscribers

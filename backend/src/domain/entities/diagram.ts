@@ -37,6 +37,11 @@ export interface ActorIdentity {
   color?: string;
 }
 
+export interface GeneratedColumnSpec {
+  expression: string;
+  stored: boolean;
+}
+
 export interface TableField {
   id: string;
   name: string;
@@ -52,6 +57,7 @@ export interface TableField {
   comment: string;
   values?: string[];
   isArray?: boolean;
+  generated?: GeneratedColumnSpec;
 }
 
 export interface TableIndex {
@@ -59,11 +65,24 @@ export interface TableIndex {
   name: string;
   unique: boolean;
   fields: string[];
+  method?: string;
+  where?: string;
+}
+
+export interface TableDialectOptions {
+  systemVersioning?: boolean;
+  inherits?: string[];
+  strict?: boolean;
+  withoutRowId?: boolean;
+  engine?: string;
+  charset?: string;
+  partitionBy?: string;
 }
 
 export interface DiagramTable {
   id: string;
   name: string;
+  schema?: string;
   x: number;
   y: number;
   locked: boolean;
@@ -71,6 +90,8 @@ export interface DiagramTable {
   comment: string;
   indices: TableIndex[];
   uniqueConstraints?: Array<{ id: string; name: string; fields: string[] }>;
+  inherits?: string[];
+  options?: TableDialectOptions;
   color: string;
   collapsed?: boolean;
   width?: number;
@@ -205,6 +226,7 @@ export interface DiagramDocument {
   views: DiagramView[];
   enums: DiagramEnum[];
   types: DiagramCustomType[];
+  extensions?: string[];
   sqlHeader: string;
   pan: { x: number; y: number };
   zoom: number;
@@ -362,6 +384,9 @@ export function normalizeDiagramDocument(
     views: Array.isArray(raw.views) ? structuredClone(raw.views) : [],
     enums: Array.isArray(raw.enums) ? structuredClone(raw.enums) : [],
     types: Array.isArray(raw.types) ? structuredClone(raw.types) : [],
+    ...(Array.isArray(raw.extensions)
+      ? { extensions: structuredClone(raw.extensions) }
+      : {}),
     sqlHeader: typeof raw.sqlHeader === "string" ? raw.sqlHeader : "",
     pan:
       raw.pan &&
