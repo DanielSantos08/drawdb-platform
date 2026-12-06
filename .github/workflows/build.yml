@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: ["main"]
     types: [opened, synchronize, reopened]
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -35,3 +36,85 @@ jobs:
 
       - name: Run backend test suites
         run: npm run test:backend
+
+  verify-live-databases:
+    name: Verify Exported DDL on Live PostgreSQL 17 & MariaDB 11.7
+    needs: verify
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: drawdb
+          POSTGRES_PASSWORD: drawdb_test_password
+          POSTGRES_DB: drawdb_verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      mariadb:
+        image: mariadb:11.7
+        env:
+          MARIADB_ROOT_PASSWORD: drawdb_test_password
+          MARIADB_DATABASE: drawdb_verify
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: "npm"
+
+      - name: Install & build backend
+        run: |
+          npm --prefix backend ci
+          npm --prefix backend run build
+
+      - name: Generate PostgreSQL & MariaDB DDL from round-trip codec
+        run: node backend/scripts/generate-live-db-ddl.mjs
+
+      - name: Execute exported DDL & composite FK enforcement on live PostgreSQL 17
+        env:
+          PGPASSWORD: drawdb_test_password
+        run: |
+          psql -h 127.0.0.1 -U drawdb -d drawdb_verify -v ON_ERROR_STOP=1 -f /tmp/verify_postgres.sql
+          psql -h 127.0.0.1 -U drawdb -d drawdb_verify -v ON_ERROR_STOP=1 -c "
+            INSERT INTO \"billing\".\"users\" (\"tenant_id\", \"user_id\", \"email\") VALUES (1, 10, 'a@t1.io'), (2, 20, 'b@t2.io');
+            INSERT INTO \"billing\".\"orders\" (\"tenant_id\", \"user_id\", \"amount_cents\") VALUES (1, 10, 500);
+          "
+          if psql -h 127.0.0.1 -U drawdb -d drawdb_verify -v ON_ERROR_STOP=1 -c "INSERT INTO \"billing\".\"orders\" (\"tenant_id\", \"user_id\", \"amount_cents\") VALUES (1, 20, 500);" 2>/dev/null; then
+            echo "ERROR: Cross-tenant composite FK violation was unexpectedly accepted!"
+            exit 1
+          fi
+          echo "PostgreSQL 17 live DDL & composite FK enforcement verified!"
+
+      - name: Execute exported DDL & native MariaDB 11.7 features (UUID, VECTOR, SYSTEM VERSIONING)
+        run: |
+          mysql -h 127.0.0.1 -P 3306 -u root -pdrawdb_test_password drawdb_verify < /tmp/verify_mariadb.sql
+          mysql -h 127.0.0.1 -P 3306 -u root -pdrawdb_test_password drawdb_verify -e "
+            INSERT INTO tenant_users (tenant_id, user_id, email, embedding, ip4, ip6)
+              VALUES (1, '11111111-1111-1111-1111-111111111111', 'a@t1.io', VEC_FromText('[1,2,3,4]'), '10.0.0.1', '::1'),
+                     (2, '22222222-2222-2222-2222-222222222222', 'b@t2.io', VEC_FromText('[5,6,7,8]'), '10.0.0.2', '::2');
+            INSERT INTO tenant_orders (tenant_id, user_id, amount)
+              VALUES (1, '11111111-1111-1111-1111-111111111111', 500);
+          "
+          if mysql -h 127.0.0.1 -P 3306 -u root -pdrawdb_test_password drawdb_verify -e "INSERT INTO tenant_orders (tenant_id, user_id, amount) VALUES (1, '22222222-2222-2222-2222-222222222222', 500);" 2>/dev/null; then
+            echo "ERROR: Cross-tenant composite FK violation was unexpectedly accepted in MariaDB!"
+            exit 1
+          fi
+          echo "MariaDB 11.7 live DDL (UUID, VECTOR, SYSTEM VERSIONING & composite FK) verified!"
