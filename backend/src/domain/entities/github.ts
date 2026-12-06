@@ -3,7 +3,16 @@ import { z } from "zod";
 export const GitHubSchemaFormatSchema = z.enum(["sql", "dbml", "both"]);
 export type GitHubSchemaFormat = z.infer<typeof GitHubSchemaFormatSchema>;
 
-export const GitHubExportFormatSchema = z.enum(["sql", "dbml", "json", "mermaid"]);
+export const GitHubExportFormatSchema = z.enum([
+  "sql",
+  "dbml",
+  "json",
+  "mermaid",
+  "prisma",
+  "drizzle",
+  "sqlalchemy",
+  "django",
+]);
 export type GitHubExportFormat = z.infer<typeof GitHubExportFormatSchema>;
 
 export function resolveGitHubExportFormats(

@@ -30,6 +30,12 @@ import {
   suggestNextTablePosition,
 } from "../domain/services/autoLayout.js";
 import {
+  generateSchemaMigrationDiff,
+  type MigrationDiffResult,
+} from "../domain/services/schemaMigrationDiff.js";
+import { defaultOrmCodecRegistry } from "../infrastructure/orms/OrmCodecRegistry.js";
+import type { OrmFormat } from "../infrastructure/orms/types.js";
+import {
   auditSchemaQuality,
   type SchemaAuditReport,
 } from "../domain/services/schemaQualityAuditor.js";
@@ -548,12 +554,15 @@ export class SchemaMutationService {
 
   exportSchema(
     diagramId: string,
-    format: "sql" | "dbml" | "mermaid" | "json",
+    format: "sql" | "dbml" | "mermaid" | "json" | OrmFormat,
     dialectOverride?: DatabaseDialect,
   ): string {
     const record = this.diagramService.getDiagramOrThrow(diagramId);
     if (format === "dbml") return this.codec.exportDbml(record.document);
     if (format === "mermaid") return this.codec.exportMermaid(record.document);
+    if (defaultOrmCodecRegistry.isOrmFormat(format)) {
+      return defaultOrmCodecRegistry.get(format).exportOrm(record.document);
+    }
     if (format === "json") {
       return serializeDiagramToDrawDbJson({
         diagramId: record.id,
@@ -568,6 +577,37 @@ export class SchemaMutationService {
       });
     }
     return this.codec.exportSql(record.document, dialectOverride);
+  }
+
+  diffRevisions(
+    diagramId: string,
+    fromRevision: number | string,
+    toRevision?: number | string,
+    dialectOverride?: DatabaseDialect,
+  ): MigrationDiffResult {
+    const current = this.diagramService.getDiagramOrThrow(diagramId);
+    const resolveDoc = (ref: number | string): DiagramDocument => {
+      if (typeof ref === "string" && !/^\d+$/.test(ref)) {
+        return this.diagramService.getRevisionOrThrow(diagramId, ref).document;
+      }
+      const num = Number(ref);
+      const metas = this.diagramService.listRevisions(diagramId, 200);
+      const match = metas.find(
+        (m) => m.revision === num || m.versionNumber === num,
+      );
+      if (!match) {
+        throw new SchemaValidationError(
+          `Revision or version "${ref}" not found for diagram "${diagramId}".`,
+        );
+      }
+      return this.diagramService.getRevisionOrThrow(diagramId, match.revisionId).document;
+    };
+
+    const fromDoc = resolveDoc(fromRevision);
+    const targetDoc =
+      toRevision !== undefined ? resolveDoc(toRevision) : current.document;
+
+    return generateSchemaMigrationDiff(fromDoc, targetDoc, dialectOverride);
   }
 
   createTable(params: {

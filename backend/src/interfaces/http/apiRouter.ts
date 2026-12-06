@@ -463,7 +463,16 @@ export function createApiRouter(deps: {
       getShareToken(res),
     );
     const format = z
-      .enum(["sql", "dbml", "mermaid", "json"])
+      .enum([
+        "sql",
+        "dbml",
+        "mermaid",
+        "json",
+        "prisma",
+        "drizzle",
+        "sqlalchemy",
+        "django",
+      ])
       .default("sql")
       .parse(req.query.format);
     const dialect = req.query.dialect
@@ -475,6 +484,35 @@ export function createApiRouter(deps: {
       dialect,
     );
     res.json({ diagramId: req.params.id, format, output });
+  });
+
+  router.get("/diagrams/:id/diff", (req, res) => {
+    const principal = getPrincipal(res);
+    authorizationService.requireDiagramPermission(
+      principal,
+      req.params.id!,
+      "read",
+      getShareToken(res),
+    );
+    const fromRevision = z.coerce.number().int().min(1).parse(req.query.fromRevision);
+    const toRevision = req.query.toRevision
+      ? z.coerce.number().int().min(1).parse(req.query.toRevision)
+      : undefined;
+    const dialect = req.query.dialect
+      ? DatabaseDialectSchema.parse(req.query.dialect)
+      : undefined;
+    const diff = schemaMutationService.diffRevisions(
+      req.params.id!,
+      fromRevision,
+      toRevision,
+      dialect,
+    );
+    res.json({
+      diagramId: req.params.id,
+      fromRevision,
+      toRevision: toRevision ?? "current",
+      ...diff,
+    });
   });
 
   router.post("/diagrams/:id/import", (req, res) => {

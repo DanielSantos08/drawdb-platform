@@ -31,6 +31,30 @@ const FORMAT_OPTIONS = [
     ext: ".mmd",
     descKey: "gh.formatMermaidDesc",
   },
+  {
+    id: "prisma",
+    label: "Prisma",
+    ext: ".prisma",
+    descKey: "gh.formatPrismaDesc",
+  },
+  {
+    id: "drizzle",
+    label: "Drizzle TS",
+    ext: ".drizzle.ts",
+    descKey: "gh.formatDrizzleDesc",
+  },
+  {
+    id: "sqlalchemy",
+    label: "SQLAlchemy",
+    ext: ".sqlalchemy.py",
+    descKey: "gh.formatSqlAlchemyDesc",
+  },
+  {
+    id: "django",
+    label: "Django",
+    ext: ".django.py",
+    descKey: "gh.formatDjangoDesc",
+  },
 ];
 
 function slugifyName(raw) {

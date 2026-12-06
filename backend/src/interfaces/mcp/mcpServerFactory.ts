@@ -231,11 +231,20 @@ export function createDrawDbMcpServer(
     "export_schema",
     {
       description:
-        "Export a diagram into executable SQL DDL, DBML, Mermaid erDiagram, or lossless drawDB JSON.",
+        "Export a diagram into executable SQL DDL, DBML, Mermaid erDiagram, lossless drawDB JSON, or ORM models (Prisma, Drizzle, SQLAlchemy, Django).",
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
         format: z
-          .enum(["sql", "dbml", "mermaid", "json"])
+          .enum([
+            "sql",
+            "dbml",
+            "mermaid",
+            "json",
+            "prisma",
+            "drizzle",
+            "sqlalchemy",
+            "django",
+          ])
           .default("sql")
           .describe("Export target format"),
         dialect: DatabaseDialectSchema.optional().describe(
@@ -248,6 +257,45 @@ export function createDrawDbMcpServer(
         assertRead(diagramId);
         const code = schemaMutationService.exportSchema(diagramId, format, dialect);
         return textResponse(code);
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "diff_revisions",
+    {
+      description:
+        "Generate an incremental SQL migration diff between two revisions (or from a past revision to the current diagram state).",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        fromRevision: z
+          .number()
+          .int()
+          .min(1)
+          .describe("Baseline revision number"),
+        toRevision: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Optional target revision number (defaults to current live diagram)"),
+        dialect: DatabaseDialectSchema.optional().describe(
+          "Optional SQL dialect override",
+        ),
+      },
+    },
+    async ({ diagramId, fromRevision, toRevision, dialect }) => {
+      try {
+        assertRead(diagramId);
+        const diff = schemaMutationService.diffRevisions(
+          diagramId,
+          fromRevision,
+          toRevision,
+          dialect,
+        );
+        return jsonResponse({ diagramId, fromRevision, toRevision: toRevision ?? "current", ...diff });
       } catch (err) {
         return errorResponse(err);
       }

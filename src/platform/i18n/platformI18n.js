@@ -217,6 +217,10 @@ const MESSAGES = {
     "gh.formatDbmlDesc": "Legível / dbdiagram",
     "gh.formatJsonDesc": "Completo (layout, cores, notas)",
     "gh.formatMermaidDesc": "Diagrama ER para README",
+    "gh.formatPrismaDesc": "Schema Prisma ORM (.prisma)",
+    "gh.formatDrizzleDesc": "Schema Drizzle ORM TypeScript",
+    "gh.formatSqlAlchemyDesc": "Models SQLAlchemy 2.0 Python",
+    "gh.formatDjangoDesc": "Models Django ORM Python",
     "gh.includeVersionsLabel":
       "Ao enviar Versões (v1, v2...), arquivar também em versions/vN/",
     "gh.treePreviewTitle": "Estrutura de arquivos no Git",
@@ -796,6 +800,10 @@ const MESSAGES = {
     "gh.formatDbmlDesc": "Readable / dbdiagram",
     "gh.formatJsonDesc": "Lossless (layout, colors, notes)",
     "gh.formatMermaidDesc": "ERD for README/docs",
+    "gh.formatPrismaDesc": "Prisma ORM schema (.prisma)",
+    "gh.formatDrizzleDesc": "Drizzle ORM TypeScript schema",
+    "gh.formatSqlAlchemyDesc": "SQLAlchemy 2.0 Python models",
+    "gh.formatDjangoDesc": "Django ORM Python models",
     "gh.includeVersionsLabel":
       "When pushing Versions (v1, v2...), also archive under versions/vN/",
     "gh.treePreviewTitle": "Git directory structure preview",

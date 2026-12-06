@@ -13,6 +13,7 @@ import {
   type IGitHubPersistenceRepository,
   type WorkspaceGitHubConnectionView,
 } from "../domain/entities/github.js";
+import { defaultOrmCodecRegistry } from "../infrastructure/orms/OrmCodecRegistry.js";
 import type { AuthenticatedPrincipal } from "../domain/entities/security.js";
 import {
   DomainError,
@@ -106,6 +107,14 @@ function formatExtension(format: GitHubExportFormat): string {
       return ".drawdb.json";
     case "mermaid":
       return ".mmd";
+    case "prisma":
+      return ".prisma";
+    case "drizzle":
+      return ".drizzle.ts";
+    case "sqlalchemy":
+      return ".sqlalchemy.py";
+    case "django":
+      return ".django.py";
   }
 }
 
@@ -520,6 +529,11 @@ export class GitHubSyncApplicationService {
         renderedByFormat.set(
           "mermaid",
           this.codec.exportMermaid(sourceDocument),
+        );
+      } else if (defaultOrmCodecRegistry.isOrmFormat(fmt)) {
+        renderedByFormat.set(
+          fmt,
+          defaultOrmCodecRegistry.get(fmt).exportOrm(sourceDocument),
         );
       }
     }
