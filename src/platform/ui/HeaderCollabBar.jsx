@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { copyTextToClipboard } from "../utils/clipboard";
 import {
   Button,
   Dropdown,
@@ -73,10 +74,10 @@ export default function HeaderCollabBar() {
   );
 
   const copyText = (value, label) => {
-    navigator.clipboard
-      ?.writeText(value)
-      .then(() => Toast.success(pt("common.copied", { label })))
-      .catch(() => Toast.info(value));
+    copyTextToClipboard(value).then((ok) => {
+      if (ok) Toast.success(pt("common.copied", { label }));
+      else Toast.info(value);
+    });
   };
 
   const handleSignOut = async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { copyTextToClipboard } from "../utils/clipboard";
 import {
   Banner,
   Button,
@@ -462,8 +463,10 @@ export default function AuthAndAccountModal({ visible, onClose }) {
                       <Input value={mintedSecret} readonly />
                       <Button
                         onClick={() => {
-                          navigator.clipboard?.writeText(mintedSecret);
-                          Toast.success(pt("auth.keyCopied"));
+                          copyTextToClipboard(mintedSecret).then((ok) => {
+                            if (ok) Toast.success(pt("auth.keyCopied"));
+                            else Toast.info(mintedSecret);
+                          });
                         }}
                       >
                         {pt("common.copy")}

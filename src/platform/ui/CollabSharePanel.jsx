@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { copyTextToClipboard } from "../utils/clipboard";
 import {
   Banner,
   Button,
@@ -93,10 +94,10 @@ export default function CollabSharePanel() {
   };
 
   const copyLink = () => {
-    navigator.clipboard
-      ?.writeText(shareUrl)
-      .then(() => Toast.success(pt("share.linkCopied")))
-      .catch(() => Toast.info(shareUrl));
+    copyTextToClipboard(shareUrl).then((ok) => {
+      if (ok) Toast.success(pt("share.linkCopied"));
+      else Toast.info(shareUrl);
+    });
   };
 
   if (!diagramId) {

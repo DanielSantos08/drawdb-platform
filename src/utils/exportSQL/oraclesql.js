@@ -3,7 +3,7 @@ import { dbToTypes } from "../../data/datatypes";
 import {
   parseDefault,
   uniqueConstraintClause,
-  getFkColumnNames,
+  resolveForeignKey,
 } from "./shared";
 
 function oracleDeleteClause(constraint) {
@@ -63,22 +63,18 @@ function tablesToOracleSQL(diagram) {
     )
     .join("\n")}\n${diagram.references
     .map((r) => {
-      const { name: startName, fields: startFields } = diagram.tables.find(
-        (t) => t.id === r.startTableId,
-      );
-      const endTable = diagram.tables.find((t) => t.id === r.endTableId);
-      const { name: endName } = endTable;
-      const { startColumns, endColumns } = getFkColumnNames(
-        r,
-        { fields: startFields },
-        endTable,
-      );
-      return `ALTER TABLE "${startName}"\nADD CONSTRAINT "${r.name}" FOREIGN KEY (${startColumns
+      const fk = resolveForeignKey(r, diagram.tables);
+      if (!fk) return "";
+      const ref = (t) =>
+        t.schema ? `"${t.schema}"."${t.name}"` : `"${t.name}"`;
+
+      return `ALTER TABLE ${ref(fk.fkTable)}\nADD CONSTRAINT "${r.name}" FOREIGN KEY (${fk.fkColumns
         .map((c) => `"${c}"`)
-        .join(", ")}) REFERENCES "${endName}" (${endColumns
+        .join(", ")}) REFERENCES ${ref(fk.refTable)} (${fk.refColumns
         .map((c) => `"${c}"`)
         .join(", ")})${oracleDeleteClause(r.deleteConstraint)};`;
     })
+    .filter(Boolean)
     .join("\n")}`;
 }
 

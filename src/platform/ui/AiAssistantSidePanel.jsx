@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from "../utils/clipboard";
 import {
   Fragment,
   useCallback,
@@ -569,11 +570,10 @@ export default function AiAssistantSidePanel() {
                 content={m.content}
                 copyLabel={pt("common.copy")}
                 onCopyCode={(code) => {
-                  navigator.clipboard
-                    ?.writeText(code)
-                    .then(() =>
-                      Toast.success(pt("common.copied", { label: "SQL" })),
-                    );
+                  copyTextToClipboard(code).then((ok) => {
+                    if (ok)
+                      Toast.success(pt("common.copied", { label: "SQL" }));
+                  });
                 }}
               />
             )}

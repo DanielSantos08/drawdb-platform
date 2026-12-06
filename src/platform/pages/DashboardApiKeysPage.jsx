@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { copyTextToClipboard } from "../utils/clipboard";
 import {
   Banner,
   Button,
@@ -165,10 +166,10 @@ export default function DashboardApiKeysPage({ embedded = false }) {
   );
 
   const copyText = (value, label) => {
-    navigator.clipboard
-      ?.writeText(value)
-      .then(() => Toast.success(pt("common.copied", { label })))
-      .catch(() => Toast.info(value));
+    copyTextToClipboard(value).then((ok) => {
+      if (ok) Toast.success(pt("common.copied", { label }));
+      else Toast.info(value);
+    });
   };
 
   return (

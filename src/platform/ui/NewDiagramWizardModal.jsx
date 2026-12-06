@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { copyTextToClipboard } from "../utils/clipboard";
 import {
   Banner,
   Button,
@@ -840,11 +841,11 @@ export default function NewDiagramWizardModal({
                   type="tertiary"
                   icon={<IconCopy />}
                   onClick={() => {
-                    navigator.clipboard
-                      ?.writeText(activeDbQuery.query)
-                      .then(() =>
-                        Toast.success(pt("common.copied", { label: "SQL" })),
-                      );
+                    copyTextToClipboard(activeDbQuery.query).then((ok) => {
+                      if (ok) {
+                        Toast.success(pt("common.copied", { label: "SQL" }));
+                      }
+                    });
                   }}
                 >
                   {pt("common.copy")}

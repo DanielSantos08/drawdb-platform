@@ -647,62 +647,47 @@ const mysqlTypesBase = {
   TINYTEXT: {
     type: "TINYTEXT",
     color: stringColor,
-    checkDefault: (field) => {
-      if (strHasQuotes(field.default)) {
-        return field.default.length - 2 <= field.size;
-      }
-      return field.default.length <= field.size;
-    },
+    checkDefault: (field) => true,
     hasCheck: true,
-    isSized: true,
+    isSized: false,
     hasPrecision: false,
-    defaultSize: 65535,
     hasQuotes: true,
+    noDefault: true,
   },
   TEXT: {
     type: "TEXT",
     color: stringColor,
     checkDefault: (field) => {
+      if (!field.size) return true;
       if (strHasQuotes(field.default)) {
         return field.default.length - 2 <= field.size;
       }
       return field.default.length <= field.size;
     },
     hasCheck: true,
-    isSized: true,
+    isSized: false,
     hasPrecision: false,
-    defaultSize: 65535,
     hasQuotes: true,
   },
   MEDIUMTEXT: {
     type: "MEDIUMTEXT",
     color: stringColor,
-    checkDefault: (field) => {
-      if (strHasQuotes(field.default)) {
-        return field.default.length - 2 <= field.size;
-      }
-      return field.default.length <= field.size;
-    },
+    checkDefault: (field) => true,
     hasCheck: true,
-    isSized: true,
+    isSized: false,
     hasPrecision: false,
-    defaultSize: 65535,
     hasQuotes: true,
+    noDefault: true,
   },
   LONGTEXT: {
     type: "LONGTEXT",
     color: stringColor,
-    checkDefault: (field) => {
-      if (strHasQuotes(field.default)) {
-        return field.default.length - 2 <= field.size;
-      }
-      return field.default.length <= field.size;
-    },
+    checkDefault: (field) => true,
     hasCheck: true,
-    isSized: true,
+    isSized: false,
     hasPrecision: false,
-    defaultSize: 65535,
     hasQuotes: true,
+    noDefault: true,
   },
   ENUM: {
     type: "ENUM",
@@ -1380,6 +1365,46 @@ const postgresTypesBase = {
         field.default,
       ),
     hasCheck: false,
+    isSized: false,
+    hasPrecision: false,
+    hasQuotes: true,
+    noDefault: false,
+  },
+  ULID: {
+    type: "ULID",
+    color: networkIdColor,
+    checkDefault: (field) => /^[0-9A-HJKMNP-TV-Z]{26}$/i.test(field.default),
+    hasCheck: true,
+    isSized: false,
+    hasPrecision: false,
+    hasQuotes: true,
+    noDefault: false,
+  },
+  GEOMETRY: {
+    type: "GEOMETRY",
+    color: geometricColor,
+    checkDefault: (field) => true,
+    hasCheck: false,
+    isSized: true,
+    hasPrecision: false,
+    hasQuotes: true,
+    noDefault: false,
+  },
+  GEOGRAPHY: {
+    type: "GEOGRAPHY",
+    color: geometricColor,
+    checkDefault: (field) => true,
+    hasCheck: false,
+    isSized: true,
+    hasPrecision: false,
+    hasQuotes: true,
+    noDefault: false,
+  },
+  LTREE: {
+    type: "LTREE",
+    color: otherColor,
+    checkDefault: (field) => true,
+    hasCheck: true,
     isSized: false,
     hasPrecision: false,
     hasQuotes: true,
@@ -2226,6 +2251,16 @@ export const mariadbTypesBase = {
     color: networkIdColor,
     checkDefault: (field) => true,
     isSized: false,
+    hasCheck: true,
+    hasPrecision: false,
+    noDefault: false,
+  },
+  VECTOR: {
+    type: "VECTOR",
+    color: vectorColor,
+    checkDefault: (field) => true,
+    isSized: true,
+    defaultSize: 1536,
     hasCheck: true,
     hasPrecision: false,
     noDefault: false,

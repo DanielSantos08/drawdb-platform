@@ -3,7 +3,7 @@ import {
   escapeQuotes,
   parseDefault,
   uniqueConstraintClause,
-  getFkColumnNames,
+  resolveForeignKey,
 } from "./shared";
 
 import { dbToTypes } from "../../data/datatypes";
@@ -70,23 +70,20 @@ function tablesToMySQL(diagram) {
     )
     .join("\n")}\n${diagram.references
     .map((r) => {
-      const { name: startName, fields: startFields } = diagram.tables.find(
-        (t) => t.id === r.startTableId,
-      );
+      const fk = resolveForeignKey(r, diagram.tables);
+      if (!fk) return "";
+      const ref = (t) =>
+        t.schema ? `\`${t.schema}\`.\`${t.name}\`` : `\`${t.name}\``;
 
-      const endTable = diagram.tables.find((t) => t.id === r.endTableId);
-      const { name: endName } = endTable;
-      const { startColumns, endColumns } = getFkColumnNames(
-        r,
-        { fields: startFields },
-        endTable,
-      );
-      return `ALTER TABLE \`${startName}\`\nADD FOREIGN KEY(${startColumns
+      return `ALTER TABLE ${ref(fk.fkTable)}\nADD FOREIGN KEY(${fk.fkColumns
         .map((c) => `\`${c}\``)
-        .join(", ")}) REFERENCES \`${endName}\`(${endColumns
+        .join(", ")}) REFERENCES ${ref(fk.refTable)}(${fk.refColumns
         .map((c) => `\`${c}\``)
-        .join(", ")})\nON UPDATE ${r.updateConstraint.toUpperCase()} ON DELETE ${r.deleteConstraint.toUpperCase()};`;
+        .join(
+          ", ",
+        )})\nON UPDATE ${r.updateConstraint.toUpperCase()} ON DELETE ${r.deleteConstraint.toUpperCase()};`;
     })
+    .filter(Boolean)
     .join("\n")}`;
 }
 

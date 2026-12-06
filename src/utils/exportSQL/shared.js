@@ -1,6 +1,6 @@
 import { isFunction, isKeyword, getRelationshipFields } from "../utils";
 
-import { DB } from "../../data/constants";
+import { Cardinality, DB } from "../../data/constants";
 import { dbToTypes } from "../../data/datatypes";
 
 export function getFkColumnNames(relationship, startTable, endTable) {
@@ -12,6 +12,41 @@ export function getFkColumnNames(relationship, startTable, endTable) {
     (p) => endTable?.fields.find((f) => f.id === p.endFieldId)?.name,
   );
   return { startColumns, endColumns };
+}
+
+/**
+ * Resolves which table physically holds the FOREIGN KEY constraint.
+ * drawDB stores one_to_many links as parent(start) -> child(end), so the
+ * constraint must be emitted on the end table in that case.
+ * Returns null when the relationship cannot be resolved completely.
+ */
+export function resolveForeignKey(relationship, tables) {
+  const startTable = tables.find((t) => t.id === relationship.startTableId);
+  const endTable = tables.find((t) => t.id === relationship.endTableId);
+  if (!startTable || !endTable) return null;
+
+  const { startColumns, endColumns } = getFkColumnNames(
+    relationship,
+    startTable,
+    endTable,
+  );
+  const reversed = relationship.cardinality === Cardinality.ONE_TO_MANY;
+  const fkColumns = reversed ? endColumns : startColumns;
+  const refColumns = reversed ? startColumns : endColumns;
+  if (
+    fkColumns.length === 0 ||
+    fkColumns.some((c) => !c) ||
+    refColumns.some((c) => !c)
+  ) {
+    return null;
+  }
+
+  return {
+    fkTable: reversed ? endTable : startTable,
+    refTable: reversed ? startTable : endTable,
+    fkColumns,
+    refColumns,
+  };
 }
 
 export function parseDefault(field, database = DB.GENERIC) {
@@ -68,21 +103,17 @@ export function uniqueConstraintClause(table, quote) {
 export function getInlineFK(table, obj) {
   let fks = [];
   obj.references.forEach((r) => {
-    if (r.startTableId === table.id) {
-      const endTable = obj.tables.find((t) => t.id === r.endTableId);
-      const { startColumns, endColumns } = getFkColumnNames(
-        r,
-        table,
-        endTable,
-      );
-      fks.push(
-        `\tFOREIGN KEY (${startColumns
-          .map((c) => `"${c}"`)
-          .join(", ")}) REFERENCES "${endTable?.name}"(${endColumns
-          .map((c) => `"${c}"`)
-          .join(", ")})\n\tON UPDATE ${r.updateConstraint.toUpperCase()} ON DELETE ${r.deleteConstraint.toUpperCase()}`,
-      );
-    }
+    const fk = resolveForeignKey(r, obj.tables);
+    if (!fk || fk.fkTable.id !== table.id) return;
+    fks.push(
+      `\tFOREIGN KEY (${fk.fkColumns
+        .map((c) => `"${c}"`)
+        .join(", ")}) REFERENCES "${fk.refTable.name}"(${fk.refColumns
+        .map((c) => `"${c}"`)
+        .join(
+          ", ",
+        )})\n\tON UPDATE ${r.updateConstraint.toUpperCase()} ON DELETE ${r.deleteConstraint.toUpperCase()}`,
+    );
   });
   return fks.join(",\n");
 }
