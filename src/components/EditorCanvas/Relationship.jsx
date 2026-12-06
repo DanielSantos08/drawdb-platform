@@ -449,6 +449,8 @@ const RelationshipPath = memo(function RelationshipPath({
       },
       start: { x: startPoint.x, y: startPoint.y },
       end: { x: endPoint.x, y: endPoint.y },
+      startAngle: computePathEndAngle(pathRef.current, true),
+      endAngle: computePathEndAngle(pathRef.current, false),
     });
   }, [d, isComposite, geometry, data.name, settings.showRelationshipLabels]);
 
@@ -661,22 +663,41 @@ const RelationshipPath = memo(function RelationshipPath({
             {data.name}
           </text>
         )}
-        {anchors && settings.showCardinality && (
-          <>
-            <CardinalityLabel
-              x={anchors.start.x}
-              y={anchors.start.y}
-              text={cardinalityStart}
-              color={isEditingRoute ? editStrokeColor : data.color}
-            />
-            <CardinalityLabel
-              x={anchors.end.x}
-              y={anchors.end.y}
-              text={cardinalityEnd}
-              color={isEditingRoute ? editStrokeColor : data.color}
-            />
-          </>
-        )}
+        {anchors &&
+          settings.showCardinality &&
+          (settings.crowsFoot ? (
+            <>
+              <CrowsFootMarker
+                x={anchors.start.x}
+                y={anchors.start.y}
+                angleDeg={anchors.startAngle ?? 0}
+                isMany={cardinalityStart !== "1"}
+                color={isEditingRoute ? editStrokeColor : data.color}
+              />
+              <CrowsFootMarker
+                x={anchors.end.x}
+                y={anchors.end.y}
+                angleDeg={anchors.endAngle ?? 0}
+                isMany={cardinalityEnd !== "1"}
+                color={isEditingRoute ? editStrokeColor : data.color}
+              />
+            </>
+          ) : (
+            <>
+              <CardinalityLabel
+                x={anchors.start.x}
+                y={anchors.start.y}
+                text={cardinalityStart}
+                color={isEditingRoute ? editStrokeColor : data.color}
+              />
+              <CardinalityLabel
+                x={anchors.end.x}
+                y={anchors.end.y}
+                text={cardinalityEnd}
+                color={isEditingRoute ? editStrokeColor : data.color}
+              />
+            </>
+          ))}
       </g>
 
       {/* Floating Line Edit Mode toolbar */}
@@ -727,6 +748,51 @@ const RelationshipPath = memo(function RelationshipPath({
     </>
   );
 });
+
+function computePathEndAngle(pathEl, isStart) {
+  if (!pathEl || typeof pathEl.getTotalLength !== "function") return 0;
+  try {
+    const total = pathEl.getTotalLength();
+    if (!Number.isFinite(total) || total < 1) return 0;
+    const step = Math.min(8, total / 2);
+    const pA = isStart
+      ? pathEl.getPointAtLength(0)
+      : pathEl.getPointAtLength(total);
+    const pB = isStart
+      ? pathEl.getPointAtLength(step)
+      : pathEl.getPointAtLength(Math.max(0, total - step));
+    return (Math.atan2(pB.y - pA.y, pB.x - pA.x) * 180) / Math.PI;
+  } catch {
+    return 0;
+  }
+}
+
+function CrowsFootMarker({ x, y, angleDeg, isMany, color }) {
+  return (
+    <g
+      transform={`translate(${x}, ${y}) rotate(${angleDeg})`}
+      stroke={color}
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      fill="none"
+      className="pointer-events-none"
+    >
+      {isMany ? (
+        <>
+          <line x1={-10} y1={-6} x2={0} y2={0} />
+          <line x1={-10} y1={0} x2={0} y2={0} />
+          <line x1={-10} y1={6} x2={0} y2={0} />
+          <line x1={4} y1={-5.5} x2={4} y2={5.5} />
+        </>
+      ) : (
+        <>
+          <line x1={-5} y1={-5.5} x2={-5} y2={5.5} />
+          <line x1={1} y1={-5.5} x2={1} y2={5.5} />
+        </>
+      )}
+    </g>
+  );
+}
 
 function CardinalityLabel({ x, y, text, color, r = 12, padding = 14 }) {
   const [textWidth, setTextWidth] = useState(0);

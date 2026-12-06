@@ -136,6 +136,37 @@ export default function Canvas() {
     panStart: { x: 0, y: 0 },
     cursorStart: { x: 0, y: 0 },
   });
+  const [spacePanActive, setSpacePanActive] = useState(false);
+
+  useEffect(() => {
+    const isTypingTarget = (target) => {
+      if (!target) return false;
+      const tag = target.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target.isContentEditable)
+      );
+    };
+    const onKeyDown = (e) => {
+      if (e.code === "Space" && !e.repeat && !isTypingTarget(e.target)) {
+        setSpacePanActive(true);
+      }
+    };
+    const onKeyUp = (e) => {
+      if (e.code === "Space") setSpacePanActive(false);
+    };
+    const onBlur = () => setSpacePanActive(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
   const [areaResize, setAreaResize] = useState({ id: -1, dir: "none" });
   const [areaInitDimensions, setAreaInitDimensions] = useState({
     x: 0,
@@ -588,7 +619,7 @@ export default function Canvas() {
     const isMouseMiddleButton = e.button === 1;
     const isMouseRightButton = e.button === 2;
 
-    if (isMouseLeftButton) {
+    if (isMouseLeftButton && !spacePanActive) {
       setBulkSelectRect({
         x1: pointer.spaces.diagram.x,
         y1: pointer.spaces.diagram.y,
@@ -602,7 +633,11 @@ export default function Canvas() {
         handlePointerDownOnElement(e, elementPointerDown);
       }
       pointer.setStyle("crosshair");
-    } else if (isMouseMiddleButton || isMouseRightButton) {
+    } else if (
+      isMouseMiddleButton ||
+      isMouseRightButton ||
+      (spacePanActive && e.button === 0)
+    ) {
       if (isMouseRightButton) rightClickPanned.current = false;
       setPanning({
         isPanning: true,
@@ -910,11 +945,12 @@ export default function Canvas() {
           zoom: e.deltaY <= 0 ? prev.zoom * 1.05 : prev.zoom / 1.05,
         }));
       } else if (e.shiftKey) {
+        const horizontalDelta = e.deltaX || e.deltaY;
         setTransform((prev) => ({
           ...prev,
           pan: {
             ...prev.pan,
-            x: prev.pan.x + e.deltaY / prev.zoom,
+            x: prev.pan.x + horizontalDelta / prev.zoom,
           },
         }));
       } else {
@@ -937,7 +973,7 @@ export default function Canvas() {
       <div
         className="w-full h-full"
         style={{
-          cursor: pointer.style,
+          cursor: spacePanActive && !panning.isPanning ? "grab" : pointer.style,
           backgroundColor: settings.mode === "dark" ? darkBgTheme : "white",
         }}
       >
