@@ -501,12 +501,26 @@ export function orderTablesTopologically(
 export function resolveAllForeignKeys(
   doc: DiagramDocument,
 ): ResolvedForeignKey[] {
-  const tableMap = new Map(doc.tables.map((t) => [t.id, t]));
+  const tableMap = new Map(doc.tables.map((t) => [String(t.id), t]));
+  const lookupTable = (id: string | number): DiagramTable | undefined => {
+    const key = String(id);
+    return (
+      tableMap.get(key) ??
+      (/^\d+$/.test(key) ? doc.tables[Number(key)] : undefined)
+    );
+  };
+  const lookupField = (table: DiagramTable, id: string | number) => {
+    const key = String(id);
+    return (
+      table.fields.find((f) => String(f.id) === key) ??
+      (/^\d+$/.test(key) ? table.fields[Number(key)] : undefined)
+    );
+  };
   const result: ResolvedForeignKey[] = [];
 
   for (const ref of doc.references) {
-    const startTable = tableMap.get(ref.startTableId);
-    const endTable = tableMap.get(ref.endTableId);
+    const startTable = lookupTable(ref.startTableId);
+    const endTable = lookupTable(ref.endTableId);
     if (!startTable || !endTable) continue;
 
     const reversed = ref.cardinality === "one_to_many";
@@ -519,12 +533,8 @@ export function resolveAllForeignKeys(
     for (const pair of pairs) {
       const fkFieldId = reversed ? pair.endFieldId : pair.startFieldId;
       const refFieldId = reversed ? pair.startFieldId : pair.endFieldId;
-      const fkField = fkTable.fields.find(
-        (f) => String(f.id) === String(fkFieldId),
-      );
-      const refField = refTable.fields.find(
-        (f) => String(f.id) === String(refFieldId),
-      );
+      const fkField = lookupField(fkTable, fkFieldId);
+      const refField = lookupField(refTable, refFieldId);
       if (!fkField || !refField) break;
       fkColumns.push(fkField.name);
       refColumns.push(refField.name);

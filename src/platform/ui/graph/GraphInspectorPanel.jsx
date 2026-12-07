@@ -6,8 +6,14 @@ import {
   Tabs,
   Tag,
   Toast,
+  Tooltip,
 } from "@douyinfe/semi-ui";
-import { IconClose, IconCopy, IconSearch } from "@douyinfe/semi-icons";
+import {
+  IconClose,
+  IconCopy,
+  IconPlus,
+  IconSearch,
+} from "@douyinfe/semi-icons";
 import { usePlatformI18n } from "../../i18n/platformI18n";
 import { copyTextToClipboard } from "../../utils/clipboard";
 
@@ -19,10 +25,8 @@ export default function GraphInspectorPanel({
   setSearchQuery,
   searchResult,
   tableOptions,
-  fromTable,
-  setFromTable,
-  toTable,
-  setToTable,
+  joinTables = ["", ""],
+  setJoinTables,
   pathResult,
   onFindPath,
   blastTable,
@@ -102,12 +106,16 @@ export default function GraphInspectorPanel({
                       {topology.dependencyCycles.length}
                     </div>
                   </div>
-                  <div className="ddb-metric-card">
-                    <div className="ddb-text-muted">{pt("graph.density")}</div>
-                    <div className="text-base font-bold ddb-text-primary">
-                      {topology.density}
+                  <Tooltip content={pt("graph.densityHint")}>
+                    <div className="ddb-metric-card cursor-help">
+                      <div className="ddb-text-muted">
+                        {pt("graph.density")}
+                      </div>
+                      <div className="text-base font-bold ddb-text-primary">
+                        {topology.density}
+                      </div>
                     </div>
-                  </div>
+                  </Tooltip>
                 </div>
               )}
 
@@ -196,30 +204,69 @@ export default function GraphInspectorPanel({
           </TabPane>
 
           <TabPane tab={pt("graph.tabPath")} itemKey="path">
-            <div className="pt-2.5 flex flex-col gap-2.5 text-xs">
-              <Select
-                size="small"
-                optionList={tableOptions}
-                value={fromTable}
-                onChange={setFromTable}
-                placeholder={pt("graph.fromTable")}
-              />
-              <Select
-                size="small"
-                optionList={tableOptions}
-                value={toTable}
-                onChange={setToTable}
-                placeholder={pt("graph.toTable")}
-              />
-              <Button
-                size="small"
-                theme="solid"
-                type="primary"
-                onClick={onFindPath}
-                disabled={!fromTable || !toTable}
-              >
-                {pt("graph.findPathBtn")}
-              </Button>
+            <div className="pt-2.5 flex flex-col gap-2 text-xs">
+              {joinTables.map((tbl, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-mono w-4 text-center ddb-text-muted shrink-0">
+                    {idx + 1}.
+                  </span>
+                  <Select
+                    size="small"
+                    filter
+                    className="flex-1 min-w-0"
+                    optionList={tableOptions}
+                    value={tbl || undefined}
+                    onChange={(val) =>
+                      setJoinTables?.((prev) =>
+                        prev.map((item, i) => (i === idx ? val : item)),
+                      )
+                    }
+                    placeholder={
+                      idx === 0
+                        ? pt("graph.fromTable")
+                        : idx === joinTables.length - 1
+                          ? pt("graph.toTable")
+                          : pt("graph.viaTable")
+                    }
+                  />
+                  {joinTables.length > 2 && (
+                    <button
+                      type="button"
+                      className="ddb-icon-btn shrink-0"
+                      aria-label={pt("common.remove")}
+                      onClick={() =>
+                        setJoinTables?.((prev) =>
+                          prev.filter((_, i) => i !== idx),
+                        )
+                      }
+                    >
+                      <IconClose size="extra-small" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div className="flex items-center gap-2">
+                {joinTables.length < 8 && (
+                  <Button
+                    size="small"
+                    type="tertiary"
+                    icon={<IconPlus size="small" />}
+                    onClick={() => setJoinTables?.((prev) => [...prev, ""])}
+                  >
+                    {pt("graph.addTableStep")}
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  theme="solid"
+                  type="primary"
+                  className="flex-1"
+                  onClick={onFindPath}
+                  disabled={joinTables.filter(Boolean).length < 2}
+                >
+                  {pt("graph.findPathBtn")}
+                </Button>
+              </div>
 
               {pathResult &&
                 (pathResult.found ? (

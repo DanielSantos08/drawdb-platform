@@ -558,6 +558,18 @@ export function createApiRouter(deps: {
       "read",
       getShareToken(res),
     );
+    if (typeof req.query.tables === "string" && req.query.tables.trim()) {
+      const tableList = req.query.tables
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      if (tableList.length >= 2) {
+        res.json(
+          schemaMutationService.findMultiTablePath(req.params.id!, tableList),
+        );
+        return;
+      }
+    }
     const from = z.string().min(1).parse(req.query.from);
     const to = z.string().min(1).parse(req.query.to);
     res.json(schemaMutationService.findTablePath(req.params.id!, from, to));

@@ -19,6 +19,7 @@ import {
   IconSetting,
   IconUserGroup,
 } from "@douyinfe/semi-icons";
+import { useLayout } from "../../hooks";
 import { usePlatform } from "../context/PlatformInternalContext";
 import { usePlatformSession } from "../session/PlatformSessionContext";
 import { usePlatformI18n } from "../i18n/platformI18n";
@@ -30,6 +31,7 @@ import { initialsOf } from "../utils/platformUiUtils";
 export default function HeaderCollabBar() {
   const platform = usePlatform();
   const session = usePlatformSession();
+  const { layout, setLayout } = useLayout();
   const navigate = useNavigate();
   const { pt } = usePlatformI18n();
 
@@ -256,6 +258,45 @@ export default function HeaderCollabBar() {
             onClick={() => setGhModalOpen(true)}
           >
             <span className="ddb-hdr-full">GitHub</span>
+          </Button>
+        </Tooltip>
+      )}
+
+      {/* 1-Click Focus / Hide Side Panels button */}
+      {activeDiagramId && (
+        <Tooltip
+          content={
+            layout.sidebar || aiPanelOpen
+              ? pt("header.focusMode")
+              : pt("header.exitFocusMode")
+          }
+        >
+          <Button
+            size="small"
+            type={!layout.sidebar && !aiPanelOpen ? "primary" : "tertiary"}
+            theme={!layout.sidebar && !aiPanelOpen ? "light" : "borderless"}
+            aria-label={
+              layout.sidebar || aiPanelOpen
+                ? pt("header.focusMode")
+                : pt("header.exitFocusMode")
+            }
+            className="!rounded-md"
+            onClick={() => {
+              const shouldHide = layout.sidebar || aiPanelOpen;
+              setLayout((prev) => ({
+                ...prev,
+                sidebar: !shouldHide,
+              }));
+              if (shouldHide && aiPanelOpen) {
+                setAiPanelOpen(false);
+              }
+            }}
+          >
+            <i
+              className={`fa-solid ${
+                !layout.sidebar && !aiPanelOpen ? "fa-compress" : "fa-expand"
+              } text-xs`}
+            />
           </Button>
         </Tooltip>
       )}

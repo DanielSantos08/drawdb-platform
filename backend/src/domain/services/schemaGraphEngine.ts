@@ -481,6 +481,89 @@ export function findShortestTablePath(
 }
 
 /**
+ * Finds a unified multi-table JOIN path across 2 or more ordered tables
+ * (e.g. [A, B, C, D]) by chaining shortest FK paths between consecutive pairs
+ * and generating one deduplicated SQL SELECT ... FROM ... JOIN ... query.
+ */
+export function findMultiTableJoinPath(
+  doc: DiagramDocument,
+  tableRefs: string[],
+): ShortestPathResult {
+  const cleaned = tableRefs.map((r) => r.trim()).filter(Boolean);
+  if (cleaned.length < 2) {
+    return findShortestTablePath(doc, cleaned[0] ?? "", cleaned[0] ?? "");
+  }
+  if (cleaned.length === 2) {
+    return findShortestTablePath(doc, cleaned[0], cleaned[1]);
+  }
+
+  const allSteps: ShortestPathEdgeStep[] = [];
+  const allTableIds: string[] = [];
+  const allTables: string[] = [];
+  const allEdgeIds: string[] = [];
+  const joinedTables = new Set<string>();
+  const joinClauses: string[] = [];
+
+  for (let i = 0; i < cleaned.length - 1; i += 1) {
+    const seg = findShortestTablePath(doc, cleaned[i], cleaned[i + 1]);
+    if (!seg.found) {
+      return {
+        found: false,
+        fromTable: cleaned[0],
+        toTable: cleaned[cleaned.length - 1],
+        hops: -1,
+        tables: [],
+        tableIds: [],
+        edgeIds: [],
+        steps: [],
+        suggestedJoinSql: "",
+      };
+    }
+
+    if (i === 0) {
+      allTableIds.push(...seg.tableIds);
+      allTables.push(...seg.tables);
+      if (seg.tables[0]) joinedTables.add(seg.tables[0].toLowerCase());
+    } else {
+      allTableIds.push(...seg.tableIds.slice(1));
+      allTables.push(...seg.tables.slice(1));
+    }
+
+    for (const step of seg.steps) {
+      allSteps.push(step);
+      allEdgeIds.push(step.relationshipId);
+      const targetKey = step.toTable.toLowerCase();
+      if (!joinedTables.has(targetKey)) {
+        joinedTables.add(targetKey);
+        joinClauses.push(
+          `JOIN "${step.toTable}" ON ${step.joinConditions.join(" AND ")}`,
+        );
+      }
+    }
+  }
+
+  const startName = allTables[0] ?? cleaned[0];
+  const endName = allTables[allTables.length - 1] ?? cleaned[cleaned.length - 1];
+  const suggestedJoinSql = [
+    "SELECT *",
+    `FROM "${startName}"`,
+    ...joinClauses,
+  ].join("\n") + ";";
+
+  return {
+    found: true,
+    fromTable: startName,
+    toTable: endName,
+    hops: allSteps.length,
+    tables: allTables,
+    tableIds: Array.from(new Set(allTableIds)),
+    edgeIds: Array.from(new Set(allEdgeIds)),
+    steps: allSteps,
+    suggestedJoinSql,
+  };
+}
+
+/**
  * Computes downstream impact (blast radius) of modifying or deleting rows in
  * a target table, distinguishing direct FK dependents, multi-hop dependents,
  * ON DELETE CASCADE propagation chains, and dependent SQL views.

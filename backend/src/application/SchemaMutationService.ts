@@ -37,6 +37,7 @@ import {
   analyzeBlastRadius,
   analyzeSchemaGraph,
   dynamicGraphSearch,
+  findMultiTableJoinPath,
   findShortestTablePath,
   type BlastRadiusReport,
   type DynamicGraphSearchResult,
@@ -620,6 +621,14 @@ export class SchemaMutationService {
   ): ShortestPathResult {
     const record = this.diagramService.getDiagramOrThrow(diagramId);
     return findShortestTablePath(record.document, fromTable, toTable);
+  }
+
+  findMultiTablePath(
+    diagramId: string,
+    tables: string[],
+  ): ShortestPathResult {
+    const record = this.diagramService.getDiagramOrThrow(diagramId);
+    return findMultiTableJoinPath(record.document, tables);
   }
 
   analyzeBlastRadius(

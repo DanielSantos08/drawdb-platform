@@ -50,7 +50,7 @@ import {
   pngExportPixelRatio,
   keyboardPanStep,
 } from "../../data/constants";
-import jsPDF from "jspdf";
+import { exportRichDiagramPdf } from "../../platform/utils/exportRichPdf";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Validator } from "jsonschema";
 import {
@@ -155,6 +155,8 @@ export default function ControlPanel({
   const [sidesheet, setSidesheet] = useState(SIDESHEET.NONE);
   const [showEditName, setShowEditName] = useState(false);
   const [showAutoConnectModal, setShowAutoConnectModal] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState(null);
   const [importDb, setImportDb] = useState("");
   const [exportData, setExportData] = useState({
     data: null,
@@ -759,25 +761,32 @@ export default function ControlPanel({
     }));
   };
   const copyAsImage = () => {
-    toPng(document.getElementById("canvas"), {
-      pixelRatio: pngExportPixelRatio,
-    }).then(function (dataUrl) {
-      const blob = dataURItoBlob(dataUrl);
-      navigator.clipboard
-        .write([new ClipboardItem({ "image/png": blob })])
-        .then(() => {
-          Toast.success(t("copied_to_clipboard"));
-        })
-        .catch(() => {
-          Toast.error(t("oops_smth_went_wrong"));
-        });
-    });
+    withAutoFocusCanvas((canvasEl) =>
+      toPng(canvasEl, {
+        pixelRatio: pngExportPixelRatio,
+      }),
+    )
+      .then((dataUrl) => {
+        if (!dataUrl) return;
+        const blob = dataURItoBlob(dataUrl);
+        return navigator.clipboard
+          .write([new ClipboardItem({ "image/png": blob })])
+          .then(() => {
+            Toast.success(t("copied_to_clipboard"));
+          });
+      })
+      .catch(() => {
+        Toast.error(t("oops_smth_went_wrong"));
+      });
   };
   const resetView = () =>
     setTransform((prev) => ({ ...prev, zoom: 1, pan: { x: 0, y: 0 } }));
-  const fitWindow = () => fitToView(tables);
-  const fitToView = (tablesToFit) => {
-    const canvas = document.getElementById("canvas").getBoundingClientRect();
+  const fitWindow = () => fitToView(tables.filter((tbl) => !tbl.hidden));
+  const fitToView = (tablesToFit, padding = 24) => {
+    const canvasEl = document.getElementById("canvas");
+    if (!canvasEl) return;
+    const canvas = canvasEl.getBoundingClientRect();
+    if (!canvas.width || !canvas.height) return;
 
     const minMaxXY = {
       minX: Infinity,
@@ -786,8 +795,14 @@ export default function ControlPanel({
       maxY: -Infinity,
     };
 
+    const hiddenAreaIds = new Set(
+      areas.filter((a) => a.hidden).map((a) => a.id),
+    );
     const relatedFieldKeysByTable = getRelatedFieldKeysByTable(relationships);
     tablesToFit.forEach((table) => {
+      if (table.hidden || (table.areaId && hiddenAreaIds.has(table.areaId))) {
+        return;
+      }
       minMaxXY.minX = Math.min(minMaxXY.minX, table.x);
       minMaxXY.minY = Math.min(minMaxXY.minY, table.y);
       minMaxXY.maxX = Math.max(minMaxXY.maxX, table.x + getTableWidth(table));
@@ -818,6 +833,7 @@ export default function ControlPanel({
     });
 
     areas.forEach((area) => {
+      if (area.hidden) return;
       minMaxXY.minX = Math.min(minMaxXY.minX, area.x);
       minMaxXY.minY = Math.min(minMaxXY.minY, area.y);
       minMaxXY.maxX = Math.max(minMaxXY.maxX, area.x + area.width);
@@ -834,14 +850,21 @@ export default function ControlPanel({
       minMaxXY.maxY = Math.max(minMaxXY.maxY, note.y + note.height);
     });
 
-    const padding = 10;
-    const width = minMaxXY.maxX - minMaxXY.minX + padding;
-    const height = minMaxXY.maxY - minMaxXY.minY + padding;
+    if (!Number.isFinite(minMaxXY.minX) || !Number.isFinite(minMaxXY.minY)) {
+      return;
+    }
+
+    const width = Math.max(100, minMaxXY.maxX - minMaxXY.minX + padding * 2);
+    const height = Math.max(100, minMaxXY.maxY - minMaxXY.minY + padding * 2);
 
     const scaleX = canvas.width / width;
     const scaleY = canvas.height / height;
-    // Making sure the scale is a multiple of 0.05
-    const scale = Math.floor(Math.min(scaleX, scaleY) * 20) / 20;
+    const rawScale = Math.min(scaleX, scaleY);
+    // Clamp safely and round to a multiple of 0.05
+    const scale = Math.max(
+      0.1,
+      Math.min(1.5, Math.floor(rawScale * 20) / 20 || 0.1),
+    );
 
     const centerX = (minMaxXY.minX + minMaxXY.maxX) / 2;
     const centerY = (minMaxXY.minY + minMaxXY.maxY) / 2;
@@ -851,6 +874,31 @@ export default function ControlPanel({
       zoom: scale,
       pan: { x: centerX, y: centerY },
     }));
+  };
+
+  /**
+   * Temporarily frames all visible diagram objects in the canvas viewport
+   * before capturing PNG/JPEG/SVG/PDF, then restores the user's pan/zoom.
+   */
+  const withAutoFocusCanvas = async (captureFn) => {
+    const canvasEl = document.getElementById("canvas");
+    if (!canvasEl) return null;
+    const prevTransform = {
+      zoom: transform.zoom,
+      pan: { x: transform.pan.x, y: transform.pan.y },
+    };
+    fitToView(
+      tables.filter((tbl) => !tbl.hidden),
+      48,
+    );
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    try {
+      return await captureFn(canvasEl);
+    } finally {
+      setTransform(prevTransform);
+    }
   };
   const [arrangeMenuOpen, setArrangeMenuOpen] = useState(false);
   const autoArrangeTables = async (engineId) => {
@@ -1657,53 +1705,123 @@ export default function ControlPanel({
       },
       export_as: {
         children: [
+          ...(database !== DB.GENERIC
+            ? [
+                {
+                  name: `SQL DDL (${databases[database]?.name || database})`,
+                  function: () => exportDialectSql(),
+                },
+                { divider: true },
+              ]
+            : []),
           {
             name: "PNG",
             function: () => {
-              toPng(document.getElementById("canvas"), {
-                pixelRatio: pngExportPixelRatio,
-              }).then(function (dataUrl) {
-                setExportData((prev) => ({
-                  ...prev,
-                  data: dataUrl,
-                  extension: "png",
-                }));
-              });
+              setExportingFormat("PNG");
+              setExportData((prev) => ({
+                ...prev,
+                data: null,
+                extension: "png",
+              }));
               openExportModal(MODAL.IMG);
+              const toastId = Toast.info({
+                content: `Gerando PNG...`,
+                duration: 0,
+              });
+              withAutoFocusCanvas((canvasEl) =>
+                toPng(canvasEl, {
+                  pixelRatio: pngExportPixelRatio,
+                }),
+              )
+                .then((dataUrl) => {
+                  if (!dataUrl) return;
+                  setExportData((prev) => ({
+                    ...prev,
+                    data: dataUrl,
+                    extension: "png",
+                  }));
+                })
+                .catch((err) => {
+                  Toast.error(err?.message || "Failed to export PNG");
+                })
+                .finally(() => {
+                  Toast.close(toastId);
+                  setExportingFormat(null);
+                });
             },
           },
           {
             name: "JPEG",
             function: () => {
-              toJpeg(document.getElementById("canvas"), { quality: 0.95 }).then(
-                function (dataUrl) {
+              setExportingFormat("JPEG");
+              setExportData((prev) => ({
+                ...prev,
+                data: null,
+                extension: "jpeg",
+              }));
+              openExportModal(MODAL.IMG);
+              const toastId = Toast.info({
+                content: `Gerando JPEG...`,
+                duration: 0,
+              });
+              withAutoFocusCanvas((canvasEl) =>
+                toJpeg(canvasEl, { quality: 0.95 }),
+              )
+                .then((dataUrl) => {
+                  if (!dataUrl) return;
                   setExportData((prev) => ({
                     ...prev,
                     data: dataUrl,
                     extension: "jpeg",
                   }));
-                },
-              );
-              openExportModal(MODAL.IMG);
+                })
+                .catch((err) => {
+                  Toast.error(err?.message || "Failed to export JPEG");
+                })
+                .finally(() => {
+                  Toast.close(toastId);
+                  setExportingFormat(null);
+                });
             },
           },
           {
             name: "SVG",
             function: () => {
-              const filter = (node) => node.tagName !== "i";
-              toSvg(document.getElementById("canvas"), {
-                filter,
-                backgroundColor:
-                  settings.mode === "dark" ? "#1e1e22" : "#ffffff",
-                cacheBust: true,
-              }).then(function (dataUrl) {
-                setExportData((prev) => ({
-                  ...prev,
-                  data: dataUrl,
-                  extension: "svg",
-                }));
-              });
+              setExportingFormat("SVG");
+              setExportData((prev) => ({
+                ...prev,
+                data: null,
+                extension: "svg",
+              }));
               openExportModal(MODAL.IMG);
+              const toastId = Toast.info({
+                content: `Gerando SVG...`,
+                duration: 0,
+              });
+              const filter = (node) => node.tagName !== "i";
+              withAutoFocusCanvas((canvasEl) =>
+                toSvg(canvasEl, {
+                  filter,
+                  backgroundColor:
+                    settings.mode === "dark" ? "#1e1e22" : "#ffffff",
+                  cacheBust: true,
+                }),
+              )
+                .then((dataUrl) => {
+                  if (!dataUrl) return;
+                  setExportData((prev) => ({
+                    ...prev,
+                    data: dataUrl,
+                    extension: "svg",
+                  }));
+                })
+                .catch((err) => {
+                  Toast.error(err?.message || "Failed to export SVG");
+                })
+                .finally(() => {
+                  Toast.close(toastId);
+                  setExportingFormat(null);
+                });
             },
           },
           {
@@ -1753,23 +1871,42 @@ export default function ControlPanel({
           {
             name: "PDF",
             function: () => {
-              const canvas = document.getElementById("canvas");
-              const filename = `${title}_${new Date().toISOString()}`;
-              toJpeg(canvas).then(function (dataUrl) {
-                const doc = new jsPDF("l", "px", [
-                  canvas.offsetWidth,
-                  canvas.offsetHeight,
-                ]);
-                doc.addImage(
-                  dataUrl,
-                  "jpeg",
-                  0,
-                  0,
-                  canvas.offsetWidth,
-                  canvas.offsetHeight,
-                );
-                doc.save(`${filename}.pdf`);
+              if (exportingFormat) return;
+              setExportingFormat("PDF");
+              const toastId = Toast.info({
+                content:
+                  i18n.language === "pt-BR" || i18n.language === "pt"
+                    ? "Gerando relatório PDF detalhado com diagrama..."
+                    : "Generating detailed PDF report with diagram...",
+                duration: 0,
               });
+              withAutoFocusCanvas((canvasEl) =>
+                exportRichDiagramPdf({
+                  canvasElement: canvasEl,
+                  title,
+                  database,
+                  tables: tables.filter((tbl) => !tbl.hidden),
+                  relationships,
+                  views,
+                  enums,
+                  types,
+                  mode: settings.mode,
+                }),
+              )
+                .then(() => {
+                  Toast.success(
+                    i18n.language === "pt-BR" || i18n.language === "pt"
+                      ? "Relatório PDF exportado com sucesso!"
+                      : "Detailed PDF report exported!",
+                  );
+                })
+                .catch((err) => {
+                  Toast.error(err?.message || "Failed to export PDF");
+                })
+                .finally(() => {
+                  Toast.close(toastId);
+                  setExportingFormat(null);
+                });
             },
           },
           {
@@ -2275,6 +2412,44 @@ export default function ControlPanel({
       >
         <div className="flex justify-start items-center">
           <LayoutDropdown />
+          <Tooltip
+            content={
+              layout.sidebar || layout.header
+                ? i18n.language === "pt-BR" || i18n.language === "pt"
+                  ? "Tela cheia (ocultar painéis)"
+                  : "Focus canvas (hide panels)"
+                : i18n.language === "pt-BR" || i18n.language === "pt"
+                  ? "Mostrar painéis"
+                  : "Show panels"
+            }
+            position="bottom"
+          >
+            <button
+              type="button"
+              className="py-1 px-2 hover-2 rounded-sm text-base"
+              aria-label={
+                layout.sidebar || layout.header
+                  ? "Hide side panels"
+                  : "Show side panels"
+              }
+              onClick={() => {
+                const isExpanded = !layout.sidebar && !layout.header;
+                setLayout((prev) => ({
+                  ...prev,
+                  sidebar: isExpanded,
+                  header: isExpanded,
+                }));
+              }}
+            >
+              <i
+                className={`fa-solid ${
+                  !layout.sidebar && !layout.header
+                    ? "fa-compress"
+                    : "fa-expand"
+                }`}
+              />
+            </button>
+          </Tooltip>
           <Divider layout="vertical" margin="8px" />
           <Tooltip content={t("zoom_out")} position="bottom">
             <button
@@ -2452,13 +2627,20 @@ export default function ControlPanel({
           </Tooltip>
           <Divider layout="vertical" margin="8px" />
           <Dropdown
-            trigger="click"
+            trigger="custom"
+            visible={exportMenuOpen}
+            onClickOutSide={() => setExportMenuOpen(false)}
             position={isRtl(i18n.language) ? "topLeft" : "topRight"}
             render={
-              <Dropdown.Menu style={{ minWidth: 210 }}>
+              <Dropdown.Menu style={{ minWidth: 216 }}>
                 <Dropdown.Title>{t("export_as")}</Dropdown.Title>
                 {database !== DB.GENERIC && (
-                  <Dropdown.Item onClick={() => exportDialectSql()}>
+                  <Dropdown.Item
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      exportDialectSql();
+                    }}
+                  >
                     <span className="flex items-center justify-between w-full gap-2">
                       <span className="flex items-center gap-2">
                         <i className="fa-solid fa-database text-xs opacity-75" />
@@ -2474,13 +2656,14 @@ export default function ControlPanel({
                   trigger="hover"
                   position={isRtl(i18n.language) ? "leftTop" : "rightTop"}
                   render={
-                    <Dropdown.Menu style={{ minWidth: 185 }}>
+                    <Dropdown.Menu style={{ minWidth: 190 }}>
                       {ORM_EXPORT_OPTIONS.map((orm) => (
                         <Dropdown.Item
                           key={orm.id}
-                          onClick={() =>
-                            exportOrmFormat(orm.id, orm.label, orm.ext)
-                          }
+                          onClick={() => {
+                            setExportMenuOpen(false);
+                            exportOrmFormat(orm.id, orm.label, orm.ext);
+                          }}
                         >
                           <span className="flex items-center justify-between w-full gap-2">
                             <span>{orm.label}</span>
@@ -2514,7 +2697,13 @@ export default function ControlPanel({
                   );
                   if (!found) return null;
                   return (
-                    <Dropdown.Item key={fmtName} onClick={found.function}>
+                    <Dropdown.Item
+                      key={fmtName}
+                      onClick={() => {
+                        setExportMenuOpen(false);
+                        found.function();
+                      }}
+                    >
                       {fmtName}
                     </Dropdown.Item>
                   );
@@ -2526,7 +2715,13 @@ export default function ControlPanel({
                   );
                   if (!found) return null;
                   return (
-                    <Dropdown.Item key={imgName} onClick={found.function}>
+                    <Dropdown.Item
+                      key={imgName}
+                      onClick={() => {
+                        setExportMenuOpen(false);
+                        found.function();
+                      }}
+                    >
                       {imgName}
                     </Dropdown.Item>
                   );
@@ -2534,14 +2729,21 @@ export default function ControlPanel({
               </Dropdown.Menu>
             }
           >
-            <Tooltip content={t("export_as")} position="bottom">
-              <button
-                className="py-1 px-2 hover-2 rounded-sm text-lg -mt-0.5 flex items-center"
-                aria-label={t("export_as")}
-              >
+            <button
+              type="button"
+              className="py-1 px-2 hover-2 rounded-sm text-lg -mt-0.5 flex items-center gap-1"
+              aria-label={t("export_as")}
+              aria-busy={Boolean(exportingFormat)}
+              disabled={Boolean(exportingFormat)}
+              title={exportingFormat ? `${exportingFormat}...` : t("export_as")}
+              onClick={() => setExportMenuOpen((open) => !open)}
+            >
+              {exportingFormat ? (
+                <Spin size="small" />
+              ) : (
                 <i className="fa-solid fa-file-export" />
-              </button>
-            </Tooltip>
+              )}
+            </button>
           </Dropdown>
           <Divider layout="vertical" margin="8px" />
           <Tooltip content={t("versions")} position="bottom">

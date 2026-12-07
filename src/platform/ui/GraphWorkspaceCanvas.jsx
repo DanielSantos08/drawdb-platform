@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dropdown, Select, Spin, Tag, Toast, Tooltip } from "@douyinfe/semi-ui";
 import { IconRefresh, IconSidebar } from "@douyinfe/semi-icons";
-import { useAreas, useDiagram } from "../../hooks";
+import { useAreas, useDiagram, useLayout, useSelect } from "../../hooks";
+import { ObjectType } from "../../data/constants";
 import { usePlatform } from "../context/PlatformInternalContext";
 import { usePlatformI18n } from "../i18n/platformI18n";
 import {
@@ -13,6 +14,7 @@ import {
   GRAPH_EXPORT_FORMATS,
   GROUP_PALETTE,
   ROLE_COLORS,
+  buildStandaloneGraphSvg,
   computeGraphLayout,
   getNeighborhood,
 } from "./graph/graphLayouts";
@@ -22,6 +24,8 @@ export default function GraphWorkspaceCanvas() {
   const { pt } = usePlatformI18n();
   const { tables, relationships, database } = useDiagram();
   const { areas } = useAreas();
+  const { layout, setLayout } = useLayout();
+  const { selectedElement } = useSelect();
 
   const canvasViewMode = platform?.canvasViewMode || "erd";
   const apiClient = platform?.apiClient;
@@ -33,6 +37,7 @@ export default function GraphWorkspaceCanvas() {
 
   const svgRef = useRef(null);
   const [loading, setLoading] = useState(false);
+  const [exportingGraph, setExportingGraph] = useState(false);
   const [topology, setTopology] = useState(null);
 
   // Graph view controls
@@ -54,8 +59,7 @@ export default function GraphWorkspaceCanvas() {
   // Search, Path & Blast Radius
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResult, setSearchResult] = useState(null);
-  const [fromTable, setFromTable] = useState("");
-  const [toTable, setToTable] = useState("");
+  const [joinTables, setJoinTables] = useState(["", ""]);
   const [pathResult, setPathResult] = useState(null);
   const [blastTable, setBlastTable] = useState("");
   const [blastResult, setBlastResult] = useState(null);
@@ -76,8 +80,11 @@ export default function GraphWorkspaceCanvas() {
       const data = await apiClient.analyzeDiagramGraph(activeDiagramId);
       setTopology(data);
       if (data?.nodes?.length >= 2) {
-        setFromTable((prev) => prev || data.nodes[0].name);
-        setToTable((prev) => prev || data.nodes[data.nodes.length - 1].name);
+        setJoinTables((prev) => {
+          const valid = prev.filter(Boolean);
+          if (valid.length >= 2) return prev;
+          return [data.nodes[0].name, data.nodes[data.nodes.length - 1].name];
+        });
       }
       if (data?.nodes?.length >= 1) {
         setBlastTable((prev) => prev || data.nodes[0].name);
@@ -109,7 +116,45 @@ export default function GraphWorkspaceCanvas() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canvasViewMode, setHighlightedFieldRef]);
 
-  // Recompute positions when topology, layoutMode, or nodeRenderMode changes
+  // Compute cluster group key per node when grouping is active
+  const groupKeyByNodeId = useMemo(() => {
+    if (groupBy === "none" || !topology?.nodes?.length) return null;
+    const map = new Map();
+    topology.nodes.forEach((node) => {
+      if (groupBy === "role") {
+        map.set(node.id, node.role.toUpperCase());
+      } else if (groupBy === "schema") {
+        map.set(node.id, node.schema || "public");
+      } else if (groupBy === "component") {
+        const comp = (topology?.connectedComponents || []).find((c) =>
+          c.tables.includes(node.name),
+        );
+        map.set(node.id, comp ? `Component #${comp.componentId}` : "Isolated");
+      } else if (groupBy === "area") {
+        const rawTable =
+          tableById.get(node.id) || tableById.get(node.name.toLowerCase());
+        if (rawTable && areas?.length) {
+          const hit = areas.find(
+            (a) =>
+              rawTable.x >= a.x &&
+              rawTable.x <= a.x + a.width &&
+              rawTable.y >= a.y &&
+              rawTable.y <= a.y + a.height,
+          );
+          if (hit) {
+            map.set(node.id, hit.name);
+            return;
+          }
+        }
+        map.set(node.id, pt("graph.ungrouped"));
+      } else {
+        map.set(node.id, "All");
+      }
+    });
+    return map;
+  }, [groupBy, topology, tableById, areas, pt]);
+
+  // Recompute positions when topology, layoutMode, nodeRenderMode, or groupBy changes
   useEffect(() => {
     if (!topology?.nodes) return;
     const computed = computeGraphLayout(
@@ -117,9 +162,10 @@ export default function GraphWorkspaceCanvas() {
       topology.edges || [],
       layoutMode,
       nodeRenderMode === "tables",
+      groupKeyByNodeId,
     );
     setNodePositions(computed);
-  }, [topology, layoutMode, nodeRenderMode]);
+  }, [topology, layoutMode, nodeRenderMode, groupKeyByNodeId]);
 
   // Debounced dynamic search
   useEffect(() => {
@@ -144,18 +190,19 @@ export default function GraphWorkspaceCanvas() {
   }, [canvasViewMode, apiClient, activeDiagramId, searchQuery]);
 
   const handleFindPath = useCallback(async () => {
-    if (!apiClient || !activeDiagramId || !fromTable || !toTable) return;
+    const selected = joinTables.filter(Boolean);
+    if (!apiClient || !activeDiagramId || selected.length < 2) return;
     try {
       const res = await apiClient.findDiagramTablePath(
         activeDiagramId,
-        fromTable,
-        toTable,
+        selected.length === 2 ? selected[0] : selected,
+        selected.length === 2 ? selected[1] : undefined,
       );
       setPathResult(res);
     } catch (err) {
       Toast.error(err.message || pt("graph.pathError"));
     }
-  }, [apiClient, activeDiagramId, fromTable, toTable, pt]);
+  }, [apiClient, activeDiagramId, joinTables, pt]);
 
   const handleAnalyzeBlast = useCallback(
     async (tableName) => {
@@ -176,11 +223,43 @@ export default function GraphWorkspaceCanvas() {
     [apiClient, activeDiagramId, blastTable, pt],
   );
 
+  const hiddenTableIds = useMemo(() => {
+    const hiddenAreas = new Set(
+      (areas || []).filter((a) => a.hidden).map((a) => a.id),
+    );
+    const set = new Set();
+    (tables || []).forEach((t) => {
+      if (t.hidden || (t.areaId && hiddenAreas.has(t.areaId))) {
+        set.add(String(t.id));
+      }
+    });
+    return set;
+  }, [tables, areas]);
+
+  // Sync table selection from left SidePanel into Graph mode
+  useEffect(() => {
+    if (canvasViewMode !== "graph") return;
+    if (
+      selectedElement?.element === ObjectType.TABLE &&
+      selectedElement?.id != null
+    ) {
+      const targetId = String(selectedElement.id);
+      if (!hiddenTableIds.has(targetId)) {
+        const match = (topology?.nodes || []).find(
+          (n) => String(n.id) === targetId,
+        );
+        if (match) setSelectedNodeId(match.id);
+      }
+    }
+  }, [canvasViewMode, selectedElement, hiddenTableIds, topology]);
+
   const visibleNodes = useMemo(() => {
-    const all = topology?.nodes || [];
+    const all = (topology?.nodes || []).filter(
+      (n) => !hiddenTableIds.has(String(n.id)),
+    );
     if (!isolation) return all;
     return all.filter((n) => isolation.nodeIds.has(n.id));
-  }, [topology, isolation]);
+  }, [topology, isolation, hiddenTableIds]);
 
   const visibleNodeIdSet = useMemo(
     () => new Set(visibleNodes.map((n) => n.id)),
@@ -189,13 +268,12 @@ export default function GraphWorkspaceCanvas() {
 
   const visibleEdges = useMemo(() => {
     const all = topology?.edges || [];
-    if (!isolation) return all;
     return all.filter(
       (e) =>
         visibleNodeIdSet.has(e.fromTableId) &&
         visibleNodeIdSet.has(e.toTableId),
     );
-  }, [topology, isolation, visibleNodeIdSet]);
+  }, [topology, visibleNodeIdSet]);
 
   // Compute cluster groups (visual hulls)
   const clusters = useMemo(() => {
@@ -360,12 +438,23 @@ export default function GraphWorkspaceCanvas() {
 
     const zoom = Math.min(
       1.25,
-      Math.max(0.35, Math.min(availW / graphW, availH / graphH)),
+      Math.max(0.15, Math.min(availW / graphW, availH / graphH)),
     );
     const x = availW / 2 - ((minX + maxX) / 2) * zoom;
-    const y = availH / 2 + 32 - ((minY + maxY) / 2) * zoom;
+    const y = availH / 2 + 28 - ((minY + maxY) / 2) * zoom;
     setViewport({ x, y, zoom });
   }, [visibleNodes, nodePositions, nodeRenderMode, inspectorOpen]);
+
+  // Auto-fit graph whenever layout, render mode, groupBy, isolation, hidden tables, or topology changes
+  const autoFitKey = `${topology?.nodeCount ?? 0}:${visibleNodes.length}:${layoutMode}:${nodeRenderMode}:${groupBy}:${isolation?.centerId ?? ""}:${isolation?.mode ?? ""}`;
+  useEffect(() => {
+    if (canvasViewMode !== "graph" || nodePositions.size === 0)
+      return undefined;
+    const raf = requestAnimationFrame(() => {
+      fitToView();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [canvasViewMode, autoFitKey, nodePositions.size, fitToView]);
 
   // Pointer handlers for smooth node dragging and canvas panning
   const handleCanvasPointerDown = (e) => {
@@ -468,15 +557,103 @@ export default function GraphWorkspaceCanvas() {
 
   const handleExportGraphSvg = () => {
     if (!svgRef.current) return;
-    const serializer = new XMLSerializer();
-    const xml = serializer.serializeToString(svgRef.current);
-    const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "schema-graph.svg";
-    a.click();
-    URL.revokeObjectURL(url);
+    setExportingGraph(true);
+    try {
+      const built = buildStandaloneGraphSvg(svgRef.current, {
+        visibleNodes,
+        nodePositions,
+        clusters,
+        isTableCards: nodeRenderMode === "tables",
+      });
+      if (!built) return;
+      const blob = new Blob([built.xml], {
+        type: "image/svg+xml;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "schema-graph.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+      Toast.success(pt("export.success", { format: "SVG" }));
+    } catch (err) {
+      Toast.error(err.message || pt("export.error", { format: "SVG" }));
+    } finally {
+      setExportingGraph(false);
+    }
+  };
+
+  const handleExportGraphPng = () => {
+    if (!svgRef.current) return;
+    setExportingGraph(true);
+    const toastId = Toast.info({
+      content: pt("export.generating", { format: "PNG" }),
+      duration: 0,
+    });
+    try {
+      const built = buildStandaloneGraphSvg(svgRef.current, {
+        visibleNodes,
+        nodePositions,
+        clusters,
+        isTableCards: nodeRenderMode === "tables",
+      });
+      if (!built) {
+        Toast.close(toastId);
+        setExportingGraph(false);
+        return;
+      }
+      const scale = Math.min(
+        2,
+        Math.max(1, 3200 / Math.max(built.width, built.height)),
+      );
+      const svgBlob = new Blob([built.xml], {
+        type: "image/svg+xml;charset=utf-8",
+      });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(built.width * scale);
+          canvas.height = Math.round(built.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.scale(scale, scale);
+          ctx.drawImage(img, 0, 0, built.width, built.height);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((pngBlob) => {
+            Toast.close(toastId);
+            setExportingGraph(false);
+            if (!pngBlob) {
+              Toast.error(pt("export.error", { format: "PNG" }));
+              return;
+            }
+            const pngUrl = URL.createObjectURL(pngBlob);
+            const a = document.createElement("a");
+            a.href = pngUrl;
+            a.download = "schema-graph.png";
+            a.click();
+            URL.revokeObjectURL(pngUrl);
+            Toast.success(pt("export.success", { format: "PNG" }));
+          }, "image/png");
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          Toast.close(toastId);
+          setExportingGraph(false);
+          Toast.error(err.message || pt("export.error", { format: "PNG" }));
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        Toast.close(toastId);
+        setExportingGraph(false);
+        Toast.error(pt("export.error", { format: "PNG" }));
+      };
+      img.src = url;
+    } catch (err) {
+      Toast.close(toastId);
+      setExportingGraph(false);
+      Toast.error(err.message || pt("export.error", { format: "PNG" }));
+    }
   };
 
   const tableOptions = useMemo(
@@ -492,7 +669,7 @@ export default function GraphWorkspaceCanvas() {
 
   return (
     <div
-      className="absolute inset-0 z-15 ddb-graph-canvas-bg select-none overflow-hidden"
+      className="absolute inset-0 z-30 ddb-graph-canvas-bg select-none overflow-hidden"
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
@@ -641,18 +818,73 @@ export default function GraphWorkspaceCanvas() {
                 <Dropdown.Divider />
                 <Dropdown.Item onClick={handleExportGraphSvg}>
                   <span className="flex items-center gap-2">
-                    <i className="fa-solid fa-image text-xs opacity-75" />
+                    <i className="fa-solid fa-vector-square text-xs opacity-75" />
                     <span>{pt("graph.exportSvg")}</span>
+                  </span>
+                </Dropdown.Item>
+                <Dropdown.Item onClick={handleExportGraphPng}>
+                  <span className="flex items-center gap-2">
+                    <i className="fa-solid fa-image text-xs opacity-75" />
+                    <span>{pt("graph.exportPng")}</span>
                   </span>
                 </Dropdown.Item>
               </Dropdown.Menu>
             }
           >
-            <button type="button" className="ddb-icon-btn">
-              <i className="fa-solid fa-file-export text-xs" />
+            <button
+              type="button"
+              className="ddb-icon-btn"
+              disabled={exportingGraph}
+              aria-busy={exportingGraph}
+            >
+              {exportingGraph ? (
+                <Spin size="small" />
+              ) : (
+                <i className="fa-solid fa-file-export text-xs" />
+              )}
               <span>{pt("graph.exportBtn")}</span>
             </button>
           </Dropdown>
+
+          <Tooltip
+            content={
+              !layout.sidebar && !layout.header && !inspectorOpen
+                ? pt("header.exitFocusMode")
+                : pt("header.focusMode")
+            }
+          >
+            <button
+              type="button"
+              className="ddb-icon-btn"
+              data-active={!layout.sidebar && !layout.header && !inspectorOpen}
+              onClick={() => {
+                const isFull =
+                  !layout.sidebar && !layout.header && !inspectorOpen;
+                setLayout((prev) => ({
+                  ...prev,
+                  sidebar: isFull,
+                  header: isFull,
+                }));
+                setInspectorOpen(isFull);
+                if (!isFull && platform?.setAiPanelOpen) {
+                  platform.setAiPanelOpen(false);
+                }
+              }}
+              aria-label={
+                !layout.sidebar && !layout.header && !inspectorOpen
+                  ? pt("header.exitFocusMode")
+                  : pt("header.focusMode")
+              }
+            >
+              <i
+                className={`fa-solid ${
+                  !layout.sidebar && !layout.header && !inspectorOpen
+                    ? "fa-compress"
+                    : "fa-maximize"
+                } text-xs`}
+              />
+            </button>
+          </Tooltip>
 
           <Tooltip content={pt("graph.toggleInspector")}>
             <button
@@ -668,8 +900,8 @@ export default function GraphWorkspaceCanvas() {
         </div>
       </div>
 
-      {/* Main Interactive SVG Canvas */}
-      <Spin spinning={loading} wrapperClassName="w-full h-full">
+      {/* Main Interactive SVG Canvas (direct full-bleed container, never wrapped in Spin) */}
+      <div className="absolute inset-0">
         {!topology || topology.nodeCount === 0 ? (
           <div
             className="w-full h-full flex flex-col items-center justify-center gap-2 text-sm"
@@ -681,7 +913,9 @@ export default function GraphWorkspaceCanvas() {
         ) : (
           <svg
             ref={svgRef}
-            className="w-full h-full cursor-grab active:cursor-grabbing"
+            width="100%"
+            height="100%"
+            className="block w-full h-full cursor-grab active:cursor-grabbing"
             onPointerDown={handleCanvasPointerDown}
             onWheel={handleWheel}
           >
@@ -927,25 +1161,27 @@ export default function GraphWorkspaceCanvas() {
                               });
                             }}
                           >
+                            <rect
+                              x={1.5}
+                              y={0}
+                              width={cardW - 3}
+                              height={20}
+                              rx={4}
+                              fill={
+                                isColMatched
+                                  ? "rgba(124, 58, 237, 0.22)"
+                                  : "transparent"
+                              }
+                            />
                             {isColMatched && (
-                              <>
-                                <rect
-                                  x={1.5}
-                                  y={0}
-                                  width={cardW - 3}
-                                  height={20}
-                                  rx={4}
-                                  fill="rgba(124, 58, 237, 0.22)"
-                                />
-                                <rect
-                                  x={1.5}
-                                  y={2}
-                                  width={3}
-                                  height={16}
-                                  rx={1.5}
-                                  fill="#7c3aed"
-                                />
-                              </>
+                              <rect
+                                x={1.5}
+                                y={2}
+                                width={3}
+                                height={16}
+                                rx={1.5}
+                                fill="#7c3aed"
+                              />
                             )}
                             <text
                               x={10}
@@ -1065,7 +1301,12 @@ export default function GraphWorkspaceCanvas() {
             </g>
           </svg>
         )}
-      </Spin>
+        {loading && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+            <Spin size="large" />
+          </div>
+        )}
+      </div>
 
       {/* Bottom-Left Contextual Selection & Isolation Dock */}
       <div className="absolute bottom-4 left-4 z-25 flex items-center gap-2 flex-wrap">
@@ -1158,10 +1399,8 @@ export default function GraphWorkspaceCanvas() {
           setSearchQuery={setSearchQuery}
           searchResult={searchResult}
           tableOptions={tableOptions}
-          fromTable={fromTable}
-          setFromTable={setFromTable}
-          toTable={toTable}
-          setToTable={setToTable}
+          joinTables={joinTables}
+          setJoinTables={setJoinTables}
           pathResult={pathResult}
           onFindPath={handleFindPath}
           blastTable={blastTable}

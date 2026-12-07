@@ -637,8 +637,10 @@ export function createDiagramApiClient(getIdentity) {
       );
     },
 
-    async findDiagramTablePath(diagramId, from, to) {
-      const params = new URLSearchParams({ from, to });
+    async findDiagramTablePath(diagramId, fromOrTables, to) {
+      const params = Array.isArray(fromOrTables)
+        ? new URLSearchParams({ tables: fromOrTables.join(",") })
+        : new URLSearchParams({ from: fromOrTables, to });
       return requestJson(
         `/diagrams/${encodeURIComponent(diagramId)}/graph/path?${params.toString()}`,
         {

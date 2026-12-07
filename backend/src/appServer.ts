@@ -356,7 +356,7 @@ export async function createPlatformServer(
         res.status(404).end();
         return;
       }
-      res.sendFile(path.join(distDir, "index.html"));
+      res.sendFile("index.html", { root: distDir });
     });
   }
 
