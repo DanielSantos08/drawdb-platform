@@ -55,6 +55,24 @@ const FORMAT_OPTIONS = [
     ext: ".django.py",
     descKey: "gh.formatDjangoDesc",
   },
+  {
+    id: "graphml",
+    label: "GraphML 1.0",
+    ext: ".graphml",
+    descKey: "gh.formatGraphmlDesc",
+  },
+  {
+    id: "graphql",
+    label: "GraphQL SDL",
+    ext: ".graphql",
+    descKey: "gh.formatGraphqlDesc",
+  },
+  {
+    id: "pgq",
+    label: "SQL/PGQ",
+    ext: ".pgq.sql",
+    descKey: "gh.formatPgqDesc",
+  },
 ];
 
 function slugifyName(raw) {
@@ -103,9 +121,7 @@ function buildPreviewPaths(
 
   const latest = activeFormats.map((f) => `${prefix}${stem}${extFor(f)}`);
   const hasManifest =
-    isDirMode ||
-    activeFormats.includes("json") ||
-    activeFormats.includes("mermaid");
+    isDirMode || activeFormats.some((f) => f !== "sql" && f !== "dbml");
   if (hasManifest) {
     latest.push(`${prefix}manifest.json`);
   }

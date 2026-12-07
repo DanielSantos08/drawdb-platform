@@ -611,5 +611,77 @@ export function createDiagramApiClient(getIdentity) {
         body: JSON.stringify(payload),
       });
     },
+
+    // -------------------------------------------------------------------------
+    // Graph Topology, Dynamic Search, Blast Radius & Multi-Format Exports
+    // -------------------------------------------------------------------------
+    async exportDiagramFormat(diagramId, format, dialect) {
+      const params = new URLSearchParams({ format });
+      if (dialect) params.set("dialect", dialect);
+      return requestJson(
+        `/diagrams/${encodeURIComponent(diagramId)}/export?${params.toString()}`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+    },
+
+    async analyzeDiagramGraph(diagramId) {
+      return requestJson(
+        `/diagrams/${encodeURIComponent(diagramId)}/graph/analyze`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+    },
+
+    async findDiagramTablePath(diagramId, from, to) {
+      const params = new URLSearchParams({ from, to });
+      return requestJson(
+        `/diagrams/${encodeURIComponent(diagramId)}/graph/path?${params.toString()}`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+    },
+
+    async analyzeDiagramBlastRadius(diagramId, table, maxDepth = 5) {
+      const params = new URLSearchParams({
+        table,
+        maxDepth: String(maxDepth),
+      });
+      return requestJson(
+        `/diagrams/${encodeURIComponent(diagramId)}/graph/blast-radius?${params.toString()}`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+    },
+
+    async searchDiagramGraph(diagramId, q) {
+      const params = new URLSearchParams({ q: q || "" });
+      return requestJson(
+        `/diagrams/${encodeURIComponent(diagramId)}/graph/search?${params.toString()}`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+    },
+
+    async getDiagramDialectCapabilities(diagramId, dialect) {
+      const params = dialect ? `?dialect=${encodeURIComponent(dialect)}` : "";
+      return requestJson(
+        `/diagrams/${encodeURIComponent(diagramId)}/dialect-capabilities${params}`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+    },
   };
 }

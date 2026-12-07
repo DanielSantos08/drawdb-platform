@@ -19,9 +19,15 @@ const MCP_READ_TOOLS = [
   "describe_table",
   "search_schema",
   "export_schema",
+  "diff_revisions",
   "list_revisions",
   "list_versions",
   "analyze_schema_quality",
+  "analyze_graph_topology",
+  "find_table_path",
+  "analyze_blast_radius",
+  "dynamic_graph_search",
+  "get_dialect_capabilities",
   "get_github_status",
 ];
 

@@ -25,6 +25,7 @@ import { usePlatformI18n } from "../i18n/platformI18n";
 import AuthAndAccountModal from "./AuthAndAccountModal";
 import ChangesHistorySidesheet from "./ChangesHistorySidesheet";
 import GitHubSyncModal from "./GitHubSyncModal";
+import GraphExplorerModal from "./GraphExplorerModal";
 import { initialsOf } from "../utils/platformUiUtils";
 
 export default function HeaderCollabBar() {
@@ -36,6 +37,7 @@ export default function HeaderCollabBar() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const [ghModalOpen, setGhModalOpen] = useState(false);
+  const [graphModalOpen, setGraphModalOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
 
   if (!platform) return null;
@@ -190,6 +192,24 @@ export default function HeaderCollabBar() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Interactive Graph Explorer & Dynamic Search button */}
+      {activeDiagramId && (
+        <Tooltip content={pt("graph.tooltip")}>
+          <Button
+            size="small"
+            type="tertiary"
+            aria-label={pt("graph.button")}
+            className="!rounded-md"
+            onClick={() => setGraphModalOpen(true)}
+          >
+            <span className="inline-flex items-center gap-1">
+              <i className="fa-solid fa-diagram-project text-xs" />
+              <span className="ddb-hdr-full">{pt("graph.button")}</span>
+            </span>
+          </Button>
+        </Tooltip>
       )}
 
       {/* Automatic Changes Activity Log button */}
@@ -457,6 +477,11 @@ export default function HeaderCollabBar() {
           </div>
         </div>
       </Modal>
+
+      <GraphExplorerModal
+        visible={graphModalOpen}
+        onClose={() => setGraphModalOpen(false)}
+      />
     </div>
   );
 }
