@@ -3,7 +3,7 @@ import i18n from "../i18n/i18n";
 import { isFunction } from "./utils";
 
 function checkDefault(field, database) {
-  if (field.default === "") return true;
+  if (field.default === "" || field.default === "''") return true;
   if (field.isArray) return true;
   if (isFunction(field.default)) return true;
   if (
@@ -12,9 +12,17 @@ function checkDefault(field, database) {
     field.default.toLowerCase() === "null"
   )
     return true;
-  if (!dbToTypes[database][field.type].checkDefault) return true;
+  // PostgreSQL allows unbounded VARCHAR without an explicit length (#1144)
+  if (
+    field.type === "VARCHAR" &&
+    (field.size === undefined || field.size === null || field.size === "")
+  ) {
+    return true;
+  }
+  const typeDef = dbToTypes[database]?.[field.type];
+  if (!typeDef?.checkDefault) return true;
 
-  return dbToTypes[database][field.type].checkDefault(field);
+  return typeDef.checkDefault(field);
 }
 
 export function getIssues(diagram) {

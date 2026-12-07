@@ -1691,15 +1691,18 @@ export default function ControlPanel({
             name: "SVG",
             function: () => {
               const filter = (node) => node.tagName !== "i";
-              toSvg(document.getElementById("canvas"), { filter: filter }).then(
-                function (dataUrl) {
-                  setExportData((prev) => ({
-                    ...prev,
-                    data: dataUrl,
-                    extension: "svg",
-                  }));
-                },
-              );
+              toSvg(document.getElementById("canvas"), {
+                filter,
+                backgroundColor:
+                  settings.mode === "dark" ? "#1e1e22" : "#ffffff",
+                cacheBust: true,
+              }).then(function (dataUrl) {
+                setExportData((prev) => ({
+                  ...prev,
+                  data: dataUrl,
+                  extension: "svg",
+                }));
+              });
               openExportModal(MODAL.IMG);
             },
           },
@@ -2164,7 +2167,7 @@ export default function ControlPanel({
   useHotkeys("mod+c", copy, CLIPBOARD_HOTKEY);
   useHotkeys("mod+v", paste, EDITOR_HOTKEY);
   useHotkeys("mod+x", cut, CLIPBOARD_HOTKEY);
-  useHotkeys("delete", del, EDITOR_HOTKEY);
+  useHotkeys("delete, backspace", del, EDITOR_HOTKEY);
   useHotkeys("mod+shift+g", viewGrid, EDITOR_HOTKEY);
   useHotkeys("mod+up", zoomIn, EDITOR_HOTKEY);
   useHotkeys("mod+down", zoomOut, EDITOR_HOTKEY);

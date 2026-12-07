@@ -78,39 +78,57 @@ export function fromPostgres(ast, diagramDb = DB.GENERIC, existingTables = []) {
             field.increment = false;
             if (d.auto_increment) field.increment = true;
             field.notNull = false;
-            if (d.nullable) field.notNull = true;
+            if (
+              d.nullable &&
+              (d.nullable.type === "not null" ||
+                String(d.nullable.value || "").toLowerCase() === "not null")
+            ) {
+              field.notNull = true;
+            }
             field.primary = false;
             if (d.primary_key) field.primary = true;
             field.default = "";
-            if (d.default_val) {
+            if (d.default_val?.value) {
               let defaultValue = "";
-              if (d.default_val.value.type === "function") {
-                defaultValue = d.default_val.value.name.name[0].value;
-                if (d.default_val.value.args) {
+              const val = d.default_val.value;
+              if (val.type === "function") {
+                defaultValue = val.name?.name?.[0]?.value ?? "";
+                if (val.args?.value) {
                   defaultValue +=
                     "(" +
-                    d.default_val.value.args.value
+                    val.args.value
                       .map((v) => {
                         if (
                           v.type === "single_quote_string" ||
                           v.type === "double_quote_string"
                         )
                           return "'" + v.value + "'";
-                        return v.value;
+                        return v.value ?? "";
                       })
                       .join(", ") +
                     ")";
                 }
-              } else if (d.default_val.value.type === "null") {
+              } else if (val.type === "null") {
                 defaultValue = "NULL";
-              } else if (d.default_val.value.type === "cast") {
-                defaultValue = d.default_val.value.expr.value;
-              } else if (d.default_val.value.type === "array") {
-                defaultValue = `ARRAY[${d.default_val.value.expr_list.value
-                  .map((v) => v.value ?? v.expr.value)
+              } else if (val.type === "cast") {
+                const rawInner =
+                  val.expr?.value !== undefined
+                    ? String(val.expr.value)
+                    : val.expr?.type === "array"
+                      ? `ARRAY[${(val.expr.expr_list?.value || [])
+                          .map((v) => v.value ?? v.expr?.value ?? "")
+                          .join(", ")}]`
+                      : "";
+                const targetCast = val.target?.[0]?.dataType;
+                defaultValue = targetCast
+                  ? `${val.expr?.type === "single_quote_string" ? `'${rawInner}'` : rawInner}::${targetCast.toLowerCase()}`
+                  : rawInner;
+              } else if (val.type === "array") {
+                defaultValue = `ARRAY[${(val.expr_list?.value || [])
+                  .map((v) => v.value ?? v.expr?.value ?? "")
                   .join(", ")}]`;
-              } else {
-                defaultValue = d.default_val.value.value.toString();
+              } else if (val.value !== undefined && val.value !== null) {
+                defaultValue = val.value.toString();
               }
               field.default = defaultValue;
             }

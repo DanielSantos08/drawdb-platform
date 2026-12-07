@@ -46,6 +46,11 @@ function tablesToPostgres(diagram) {
     )
     .join("\n\n");
 
+  const customTypeNames = new Set([
+    ...(diagram.enums ?? []).map((e) => e.name),
+    ...(diagram.types ?? []).map((t) => t.name),
+  ]);
+
   const tableStatements = diagram.tables
     .map((table) => {
       const inheritsClause =
@@ -58,7 +63,7 @@ function tablesToPostgres(diagram) {
           (field) =>
             `${exportFieldComment(field.comment)}\t"${
               field.name
-            }" ${field.type}${
+            }" ${customTypeNames.has(field.type) ? `"${field.type}"` : field.type}${
               field.size ? `(${field.size})` : ""
             }${field.isArray ? " ARRAY" : ""}${field.notNull ? " NOT NULL" : ""}${
               field.unique ? " UNIQUE" : ""
