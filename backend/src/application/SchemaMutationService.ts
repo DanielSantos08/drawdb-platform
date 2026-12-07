@@ -51,7 +51,6 @@ import { defaultGraphMlCodec } from "../infrastructure/graphs/GraphMlCodec.js";
 import { defaultGraphQlSdlCodec } from "../infrastructure/graphs/GraphQlSdlCodec.js";
 import { defaultSqlPgqCodec } from "../infrastructure/graphs/SqlPgqCodec.js";
 import { defaultOrmCodecRegistry } from "../infrastructure/orms/OrmCodecRegistry.js";
-import type { OrmFormat } from "../infrastructure/orms/types.js";
 import {
   auditSchemaQuality,
   type SchemaAuditReport,
@@ -61,6 +60,10 @@ import {
   parseDrawDbJsonDocument,
   serializeDiagramToDrawDbJson,
 } from "./GitHubSyncApplicationService.js";
+import type {
+  SupportedExportFormat,
+  SupportedImportFormat,
+} from "./toolCatalog.js";
 
 const MCP_DEFAULT_ACTOR: ActorIdentity = {
   id: "mcp-ai-agent",
@@ -571,15 +574,7 @@ export class SchemaMutationService {
 
   exportSchema(
     diagramId: string,
-    format:
-      | "sql"
-      | "dbml"
-      | "mermaid"
-      | "json"
-      | OrmFormat
-      | "graphml"
-      | "graphql"
-      | "pgq",
+    format: SupportedExportFormat,
     dialectOverride?: DatabaseDialect,
   ): string {
     const record = this.diagramService.getDiagramOrThrow(diagramId);
@@ -1190,7 +1185,7 @@ export class SchemaMutationService {
 
   importSchema(params: {
     diagramId: string;
-    format: "sql" | "dbml" | "json" | "graphml" | OrmFormat;
+    format: SupportedImportFormat;
     sourceCode: string;
     dialect?: DatabaseDialect;
     mode?: "replace" | "merge";

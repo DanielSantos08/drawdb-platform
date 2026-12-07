@@ -21,6 +21,38 @@ const TABLE_COLORS = [
   "#be123c",
 ];
 
+function stripBlockComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+/**
+ * Collapses multi-line parenthesized Python statements (e.g. multi-line
+ * mapped_column(...) or models.ForeignKey(...)) into single logical lines
+ * while preserving class boundaries.
+ */
+function collapsePythonMultilineStatements(body: string): string[] {
+  const rawLines = body.split(/\r?\n/);
+  const result: string[] = [];
+  let buffer = "";
+  let depth = 0;
+
+  for (const raw of rawLines) {
+    const clean = raw.replace(/#.*$/, "").trim();
+    if (!clean) continue;
+    buffer = buffer ? `${buffer} ${clean}` : clean;
+    for (const ch of clean) {
+      if (ch === "(" || ch === "[" || ch === "{") depth += 1;
+      else if (ch === ")" || ch === "]" || ch === "}") depth = Math.max(0, depth - 1);
+    }
+    if (depth === 0) {
+      result.push(buffer);
+      buffer = "";
+    }
+  }
+  if (buffer) result.push(buffer);
+  return result;
+}
+
 function snakeFromPascal(name: string): string {
   return name
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
@@ -200,6 +232,7 @@ export function importPrismaSchema(
   sourceCode: string,
   dialect: DatabaseDialect,
 ): DiagramDocument {
+  const cleanSource = stripBlockComments(sourceCode);
   const doc = buildEmptyDoc(dialect);
   const enumNames = new Set<string>();
   const modelNameToTable = new Map<string, string>();
@@ -207,7 +240,7 @@ export function importPrismaSchema(
 
   // 1. Parse enums
   const enumRegex = /enum\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}/g;
-  for (const match of sourceCode.matchAll(enumRegex)) {
+  for (const match of cleanSource.matchAll(enumRegex)) {
     const name = match[1]!;
     const values = match[2]!
       .split(/\r?\n/)
@@ -223,7 +256,7 @@ export function importPrismaSchema(
   // 2. Parse models
   const modelRegex = /model\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}/g;
   let colorIdx = 0;
-  for (const match of sourceCode.matchAll(modelRegex)) {
+  for (const match of cleanSource.matchAll(modelRegex)) {
     const modelName = match[1]!;
     const body = match[2]!;
     const lines = body
@@ -523,10 +556,9 @@ export function importSqlAlchemySchema(
     const tableName = tblMatch ? tblMatch[1]! : snakeFromPascal(className);
 
     const fields: TableField[] = [];
-    const lines = body.split(/\r?\n/);
+    const lines = collapsePythonMultilineStatements(body);
 
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
+    for (const line of lines) {
       if (
         !line ||
         line.startsWith("#") ||
@@ -630,10 +662,9 @@ export function importDjangoSchema(
     classToTable.set(className, tableName);
 
     const fields: TableField[] = [];
-    const lines = body.split(/\r?\n/);
+    const lines = collapsePythonMultilineStatements(body);
 
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
+    for (const line of lines) {
       if (!line || line.startsWith("#") || line.startsWith("class Meta")) {
         continue;
       }

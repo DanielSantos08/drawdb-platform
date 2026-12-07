@@ -40,6 +40,14 @@ import type {
   ViewJoinInput,
   ViewOutputColumnInput,
 } from "./SchemaMutationService.js";
+import {
+  ALL_EXPORT_FORMATS,
+  ALL_IMPORT_FORMATS,
+  EXPORT_FORMAT_SET,
+  IMPORT_FORMAT_SET,
+  type SupportedExportFormat,
+  type SupportedImportFormat,
+} from "./toolCatalog.js";
 
 const SCHEMA_READ_TOOLS: LlmToolDefinition[] = [
   {
@@ -68,19 +76,7 @@ const SCHEMA_READ_TOOLS: LlmToolDefinition[] = [
       properties: {
         format: {
           type: "string",
-          enum: [
-            "sql",
-            "dbml",
-            "mermaid",
-            "json",
-            "prisma",
-            "drizzle",
-            "sqlalchemy",
-            "django",
-            "graphml",
-            "graphql",
-            "pgq",
-          ],
+          enum: [...ALL_EXPORT_FORMATS],
           description: "Target export format",
         },
         dialect: {
@@ -686,16 +682,7 @@ const SCHEMA_WRITE_TOOLS: LlmToolDefinition[] = [
       properties: {
         format: {
           type: "string",
-          enum: [
-            "sql",
-            "dbml",
-            "json",
-            "graphml",
-            "prisma",
-            "drizzle",
-            "sqlalchemy",
-            "django",
-          ],
+          enum: [...ALL_IMPORT_FORMATS],
         },
         sourceCode: { type: "string" },
         mode: { type: "string", enum: ["replace", "merge"] },
@@ -1217,24 +1204,11 @@ export class AiArchitectService {
           });
         }
         case "export_schema": {
-          const validFormats = new Set([
-            "sql",
-            "dbml",
-            "mermaid",
-            "json",
-            "prisma",
-            "drizzle",
-            "sqlalchemy",
-            "django",
-            "graphml",
-            "graphql",
-            "pgq",
-          ]);
           const fmt = (
-            typeof args.format === "string" && validFormats.has(args.format)
+            typeof args.format === "string" && EXPORT_FORMAT_SET.has(args.format)
               ? args.format
               : "sql"
-          ) as Parameters<SchemaMutationService["exportSchema"]>[1];
+          ) as SupportedExportFormat;
           const dialect =
             typeof args.dialect === "string"
               ? (args.dialect as DatabaseDialect)
@@ -1639,21 +1613,11 @@ export class AiArchitectService {
           return ok("Updated SQL header");
         }
         case "import_schema": {
-          const validImports = new Set([
-            "sql",
-            "dbml",
-            "json",
-            "graphml",
-            "prisma",
-            "drizzle",
-            "sqlalchemy",
-            "django",
-          ]);
           const fmt = (
-            typeof args.format === "string" && validImports.has(args.format)
+            typeof args.format === "string" && IMPORT_FORMAT_SET.has(args.format)
               ? args.format
               : "sql"
-          ) as Parameters<SchemaMutationService["importSchema"]>[0]["format"];
+          ) as SupportedImportFormat;
           const res = this.schemaMutationService.importSchema({
             diagramId,
             format: fmt,

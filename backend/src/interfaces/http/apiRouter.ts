@@ -4,6 +4,10 @@ import type { AuthorizationService } from "../../application/AuthorizationServic
 import type { DiagramApplicationService } from "../../application/DiagramApplicationService.js";
 import type { SchemaMutationService } from "../../application/SchemaMutationService.js";
 import {
+  ALL_EXPORT_FORMATS,
+  ALL_IMPORT_FORMATS,
+} from "../../application/toolCatalog.js";
+import {
   DatabaseDialectSchema,
   type ActorIdentity,
 } from "../../domain/entities/diagram.js";
@@ -463,19 +467,7 @@ export function createApiRouter(deps: {
       getShareToken(res),
     );
     const format = z
-      .enum([
-        "sql",
-        "dbml",
-        "mermaid",
-        "json",
-        "prisma",
-        "drizzle",
-        "sqlalchemy",
-        "django",
-        "graphml",
-        "graphql",
-        "pgq",
-      ])
+      .enum(ALL_EXPORT_FORMATS)
       .default("sql")
       .parse(req.query.format);
     const dialect = req.query.dialect
@@ -529,16 +521,7 @@ export function createApiRouter(deps: {
     );
     const body = z
       .object({
-        format: z.enum([
-          "sql",
-          "dbml",
-          "json",
-          "graphml",
-          "prisma",
-          "drizzle",
-          "sqlalchemy",
-          "django",
-        ]),
+        format: z.enum(ALL_IMPORT_FORMATS),
         sourceCode: z.string().min(1),
         dialect: DatabaseDialectSchema.optional(),
         mode: z.enum(["replace", "merge"]).default("replace"),

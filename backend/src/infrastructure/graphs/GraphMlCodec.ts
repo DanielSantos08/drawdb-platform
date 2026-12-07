@@ -7,6 +7,7 @@ import {
   type DiagramTable,
   type TableField,
 } from "../../domain/entities/diagram.js";
+import { SchemaValidationError } from "../../domain/errors.js";
 import { arrangeDiagramTables } from "../../domain/services/autoLayout.js";
 import { analyzeSchemaGraph } from "../../domain/services/schemaGraphEngine.js";
 
@@ -165,11 +166,24 @@ export class GraphMlCodec {
     xmlSource: string,
     targetDialect: DatabaseDialect = "postgresql",
   ): DiagramDocument {
+    const trimmedXml = String(xmlSource || "").trim();
+    if (!trimmedXml || !/<graphml\b/i.test(trimmedXml)) {
+      throw new SchemaValidationError(
+        "Invalid GraphML input: missing <graphml> root element.",
+      );
+    }
+
+    // Strip XML comments cleanly while preserving CDATA sections
+    const sanitizedXml = trimmedXml.replace(
+      /(<!\[CDATA\[[\s\S]*?\]\]>)|<!--[\s\S]*?-->/g,
+      (_m, cdata) => (cdata ? String(cdata) : ""),
+    );
+
     const doc = createEmptyDiagramDocument(targetDialect);
 
     // Map <key id="..." attr.name="...">
     const keyNameById = new Map<string, string>();
-    for (const km of xmlSource.matchAll(/<key\s+([^>]+?)\/?>/gi)) {
+    for (const km of sanitizedXml.matchAll(/<key\s+([^>]+?)\/?>/gi)) {
       const attrs = km[1]!;
       const id = attrs.match(/\bid="([^"]+)"/i)?.[1];
       const attrName = attrs.match(/\battr\.name="([^"]+)"/i)?.[1];
@@ -182,7 +196,9 @@ export class GraphMlCodec {
         /<data\s+[^>]*\bkey="([^"]+)"[^>]*>([\s\S]*?)<\/data>/gi,
       )) {
         const keyId = dm[1]!;
-        const val = unescapeXml(dm[2] ?? "").trim();
+        const rawInner = (dm[2] ?? "").trim();
+        const cdataMatch = rawInner.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
+        const val = cdataMatch ? cdataMatch[1]! : unescapeXml(rawInner);
         const attrName = keyNameById.get(keyId) ?? keyId;
         data.set(attrName, val);
       }
@@ -192,7 +208,7 @@ export class GraphMlCodec {
     const tableByNodeId = new Map<string, DiagramTable>();
     let hasCoordinates = false;
 
-    for (const nm of xmlSource.matchAll(
+    for (const nm of sanitizedXml.matchAll(
       /<node\s+[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/node>/gi,
     )) {
       const nodeId = unescapeXml(nm[1]!);
@@ -277,7 +293,7 @@ export class GraphMlCodec {
       tableByNodeId.set(nodeId, table);
     }
 
-    for (const em of xmlSource.matchAll(
+    for (const em of sanitizedXml.matchAll(
       /<edge\s+([^>]+)>([\s\S]*?)<\/edge>/gi,
     )) {
       const attrs = em[1]!;

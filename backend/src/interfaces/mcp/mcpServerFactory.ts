@@ -4,6 +4,10 @@ import type { DiagramApplicationService } from "../../application/DiagramApplica
 import type { GitHubSyncApplicationService } from "../../application/GitHubSyncApplicationService.js";
 import type { SchemaMutationService } from "../../application/SchemaMutationService.js";
 import {
+  ALL_EXPORT_FORMATS,
+  ALL_IMPORT_FORMATS,
+} from "../../application/toolCatalog.js";
+import {
   CardinalitySchema,
   DatabaseDialectSchema,
   ReferentialActionSchema,
@@ -235,19 +239,7 @@ export function createDrawDbMcpServer(
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
         format: z
-          .enum([
-            "sql",
-            "dbml",
-            "mermaid",
-            "json",
-            "prisma",
-            "drizzle",
-            "sqlalchemy",
-            "django",
-            "graphml",
-            "graphql",
-            "pgq",
-          ])
+          .enum(ALL_EXPORT_FORMATS)
           .default("sql")
           .describe("Export target format"),
         dialect: DatabaseDialectSchema.optional().describe(
@@ -407,16 +399,7 @@ export function createDrawDbMcpServer(
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
         format: z
-          .enum([
-            "sql",
-            "dbml",
-            "json",
-            "graphml",
-            "prisma",
-            "drizzle",
-            "sqlalchemy",
-            "django",
-          ])
+          .enum(ALL_IMPORT_FORMATS)
           .describe("Input source language"),
         sourceCode: z
           .string()
