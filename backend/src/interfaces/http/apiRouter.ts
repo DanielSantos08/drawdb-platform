@@ -472,6 +472,9 @@ export function createApiRouter(deps: {
         "drizzle",
         "sqlalchemy",
         "django",
+        "graphml",
+        "graphql",
+        "pgq",
       ])
       .default("sql")
       .parse(req.query.format);
@@ -526,7 +529,7 @@ export function createApiRouter(deps: {
     );
     const body = z
       .object({
-        format: z.enum(["sql", "dbml", "json"]),
+        format: z.enum(["sql", "dbml", "json", "graphml"]),
         sourceCode: z.string().min(1),
         dialect: DatabaseDialectSchema.optional(),
         mode: z.enum(["replace", "merge"]).default("replace"),
@@ -542,6 +545,73 @@ export function createApiRouter(deps: {
       actor,
     });
     res.json(toFrontendPayload(updated, decision));
+  });
+
+  router.get("/diagrams/:id/graph/analyze", (req, res) => {
+    const principal = getPrincipal(res);
+    authorizationService.requireDiagramPermission(
+      principal,
+      req.params.id!,
+      "read",
+      getShareToken(res),
+    );
+    res.json(schemaMutationService.analyzeGraph(req.params.id!));
+  });
+
+  router.get("/diagrams/:id/graph/path", (req, res) => {
+    const principal = getPrincipal(res);
+    authorizationService.requireDiagramPermission(
+      principal,
+      req.params.id!,
+      "read",
+      getShareToken(res),
+    );
+    const from = z.string().min(1).parse(req.query.from);
+    const to = z.string().min(1).parse(req.query.to);
+    res.json(schemaMutationService.findTablePath(req.params.id!, from, to));
+  });
+
+  router.get("/diagrams/:id/graph/blast-radius", (req, res) => {
+    const principal = getPrincipal(res);
+    authorizationService.requireDiagramPermission(
+      principal,
+      req.params.id!,
+      "read",
+      getShareToken(res),
+    );
+    const table = z.string().min(1).parse(req.query.table);
+    const maxDepth = req.query.maxDepth
+      ? z.coerce.number().int().min(1).max(15).parse(req.query.maxDepth)
+      : 5;
+    res.json(
+      schemaMutationService.analyzeBlastRadius(req.params.id!, table, maxDepth),
+    );
+  });
+
+  router.get("/diagrams/:id/graph/search", (req, res) => {
+    const principal = getPrincipal(res);
+    authorizationService.requireDiagramPermission(
+      principal,
+      req.params.id!,
+      "read",
+      getShareToken(res),
+    );
+    const q = z.string().default("").parse(req.query.q);
+    res.json(schemaMutationService.dynamicGraphSearch(req.params.id!, q));
+  });
+
+  router.get("/diagrams/:id/dialect-capabilities", (req, res) => {
+    const principal = getPrincipal(res);
+    authorizationService.requireDiagramPermission(
+      principal,
+      req.params.id!,
+      "read",
+      getShareToken(res),
+    );
+    const dialect = req.query.dialect
+      ? DatabaseDialectSchema.parse(req.query.dialect)
+      : undefined;
+    res.json(schemaMutationService.getDialectCapabilities(req.params.id!, dialect));
   });
 
   return router;

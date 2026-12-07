@@ -244,6 +244,9 @@ export function createDrawDbMcpServer(
             "drizzle",
             "sqlalchemy",
             "django",
+            "graphml",
+            "graphql",
+            "pgq",
           ])
           .default("sql")
           .describe("Export target format"),
@@ -400,10 +403,12 @@ export function createDrawDbMcpServer(
     "import_schema",
     {
       description:
-        "Import raw SQL DDL, DBML markup, or lossless drawDB JSON into a diagram (replacing or merging), automatically computing a clean layout for SQL/DBML and broadcasting live to connected browsers.",
+        "Import raw SQL DDL, DBML markup, lossless drawDB JSON, or GraphML XML into a diagram (replacing or merging), automatically computing a clean layout and broadcasting live to connected browsers.",
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
-        format: z.enum(["sql", "dbml", "json"]).describe("Input source language"),
+        format: z
+          .enum(["sql", "dbml", "json", "graphml"])
+          .describe("Input source language"),
         sourceCode: z
           .string()
           .min(1)
@@ -1778,6 +1783,127 @@ export function createDrawDbMcpServer(
           revision: updated.revision,
           sqlHeaderLength: updated.document.sqlHeader.length,
         });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // GRAPH TOPOLOGY, DYNAMIC SEARCH & DIALECT CAPABILITIES TOOLS (READ-ONLY)
+  // ---------------------------------------------------------------------------
+
+  server.registerTool(
+    "analyze_graph_topology",
+    {
+      description:
+        "Analyze the diagram as a directed dependency graph: returns nodes with in/out degree, PageRank, architectural roles (hub, bridge, leaf, root, isolated), connected components, and FK cycles.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+      },
+    },
+    async ({ diagramId }) => {
+      try {
+        assertRead(diagramId);
+        return jsonResponse(schemaMutationService.analyzeGraph(diagramId));
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "find_table_path",
+    {
+      description:
+        "Find the shortest foreign-key join path between two tables and generate a ready-to-run SQL JOIN clause.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        fromTable: z.string().min(1).describe("Starting table name or ID"),
+        toTable: z.string().min(1).describe("Destination table name or ID"),
+      },
+    },
+    async ({ diagramId, fromTable, toTable }) => {
+      try {
+        assertRead(diagramId);
+        return jsonResponse(
+          schemaMutationService.findTablePath(diagramId, fromTable, toTable),
+        );
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "analyze_blast_radius",
+    {
+      description:
+        "Compute the downstream impact (blast radius) of modifying or deleting a table, flagging ON DELETE CASCADE chains and multi-hop dependent tables.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        table: z.string().min(1).describe("Target table name or ID"),
+        maxDepth: z
+          .number()
+          .int()
+          .min(1)
+          .max(15)
+          .optional()
+          .describe("Max FK traversal depth (default 5)"),
+      },
+    },
+    async ({ diagramId, table, maxDepth }) => {
+      try {
+        assertRead(diagramId);
+        return jsonResponse(
+          schemaMutationService.analyzeBlastRadius(diagramId, table, maxDepth),
+        );
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "dynamic_graph_search",
+    {
+      description:
+        "Dynamic multi-criteria fuzzy search across tables, columns, data types, comments, and relationships, returning ranked matches plus 1-hop neighbor tables.",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        query: z.string().describe("Search query (e.g. 'email', 'uuid', 'cascade', 'orders')"),
+      },
+    },
+    async ({ diagramId, query }) => {
+      try {
+        assertRead(diagramId);
+        return jsonResponse(
+          schemaMutationService.dynamicGraphSearch(diagramId, query),
+        );
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_dialect_capabilities",
+    {
+      description:
+        "Return native database dialect capabilities, preferred types, auto-increment syntax, and dialect-specific modeling caveats for the diagram's engine (or an overridden dialect).",
+      inputSchema: {
+        diagramId: z.string().describe("Target diagram ID"),
+        dialect: DatabaseDialectSchema.optional().describe(
+          "Optional dialect override (postgresql, mariadb, mysql, sqlite, mssql, oracle)",
+        ),
+      },
+    },
+    async ({ diagramId, dialect }) => {
+      try {
+        assertRead(diagramId);
+        return jsonResponse(
+          schemaMutationService.getDialectCapabilities(diagramId, dialect),
+        );
       } catch (err) {
         return errorResponse(err);
       }

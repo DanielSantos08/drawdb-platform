@@ -20,6 +20,7 @@ import {
   SchemaValidationError,
 } from "../domain/errors.js";
 import type { ISchemaCodec } from "../domain/ports/repositories.js";
+import { formatDialectGuidanceForPrompt } from "../infrastructure/dialects/dialectPromptGuide.js";
 import {
   LlmProviderAdapter,
   defaultBaseUrlForProvider,
@@ -61,17 +62,121 @@ const SCHEMA_READ_TOOLS: LlmToolDefinition[] = [
   {
     name: "export_schema",
     description:
-      "Export the active diagram as executable SQL DDL, DBML, Mermaid erDiagram, or lossless drawDB JSON.",
+      "Export the active diagram as executable SQL DDL, DBML, Mermaid erDiagram, lossless drawDB JSON, ORM code (Prisma, Drizzle, SQLAlchemy, Django), GraphML XML, GraphQL SDL, or ISO SQL:2023 SQL/PGQ.",
     parameters: {
       type: "object",
       properties: {
         format: {
           type: "string",
-          enum: ["sql", "dbml", "mermaid", "json"],
+          enum: [
+            "sql",
+            "dbml",
+            "mermaid",
+            "json",
+            "prisma",
+            "drizzle",
+            "sqlalchemy",
+            "django",
+            "graphml",
+            "graphql",
+            "pgq",
+          ],
           description: "Target export format",
+        },
+        dialect: {
+          type: "string",
+          enum: [
+            "postgresql",
+            "mariadb",
+            "mysql",
+            "sqlite",
+            "mssql",
+            "oracle",
+            "generic",
+          ],
+          description: "Optional SQL dialect override",
         },
       },
       required: ["format"],
+    },
+  },
+  {
+    name: "get_dialect_capabilities",
+    description:
+      "Inspect native database dialect capabilities, preferred types, auto-increment conventions, and pitfalls for the active diagram's database engine.",
+    parameters: {
+      type: "object",
+      properties: {
+        dialect: {
+          type: "string",
+          enum: [
+            "postgresql",
+            "mariadb",
+            "mysql",
+            "sqlite",
+            "mssql",
+            "oracle",
+            "generic",
+          ],
+        },
+      },
+    },
+  },
+  {
+    name: "diff_revisions",
+    description:
+      "Generate an incremental SQL migration diff between a previous revision/version number and the current schema (or another target revision).",
+    parameters: {
+      type: "object",
+      properties: {
+        fromRevision: { type: "number", description: "Baseline revision or version number" },
+        toRevision: { type: "number", description: "Optional target revision number" },
+      },
+      required: ["fromRevision"],
+    },
+  },
+  {
+    name: "analyze_graph_topology",
+    description:
+      "Analyze the schema as a dependency graph: hubs, bridge tables, leaf/root/isolated tables, PageRank centrality, connected components, and FK cycles.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "find_table_path",
+    description:
+      "Find the shortest foreign-key join path between two tables and generate the corresponding SQL JOIN snippet.",
+    parameters: {
+      type: "object",
+      properties: {
+        fromTable: { type: "string", description: "Origin table name" },
+        toTable: { type: "string", description: "Destination table name" },
+      },
+      required: ["fromTable", "toTable"],
+    },
+  },
+  {
+    name: "analyze_blast_radius",
+    description:
+      "Compute the downstream impact (blast radius) of modifying or deleting a table, highlighting ON DELETE CASCADE chains.",
+    parameters: {
+      type: "object",
+      properties: {
+        table: { type: "string", description: "Target table name" },
+        maxDepth: { type: "number", description: "Max FK depth (default 5)" },
+      },
+      required: ["table"],
+    },
+  },
+  {
+    name: "dynamic_graph_search",
+    description:
+      "Fuzzy search across tables, columns, data types, comments, and relationships, returning ranked matches and 1-hop neighbor tables.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search term" },
+      },
+      required: ["query"],
     },
   },
   {
@@ -938,13 +1043,15 @@ export class AiArchitectService {
     });
 
     const overview = this.schemaMutationService.getSchemaOverview(diagramId);
+    const dialectGuidance = formatDialectGuidanceForPrompt(overview.database);
     const systemPrompt = [
       `You are an expert Database Schema Architect embedded inside drawDB Platform.`,
       `Active Diagram: "${overview.name}" (dialect: ${overview.database}, latestVersion: ${diagram.latestVersion > 0 ? `v${diagram.latestVersion}` : "none"}, internal revision: ${overview.revision}).`,
+      dialectGuidance,
       `Current schema summary JSON:\n${JSON.stringify(overview, null, 2)}`,
       canWrite
         ? [
-            `You have full native DER modeling, governance, versioning, and GitHub GitOps tools covering ALL 8 drawDB editor tabs:`,
+            `You have full native DER modeling, governance, graph analytics, ORM/Graph export, versioning, and GitHub GitOps tools covering ALL 8 drawDB editor tabs:`,
             `- Tables & Indexes: create_table, update_table, delete_table, add_column, update_column, delete_column, add_index, delete_index.`,
             `- Native Views: create_view, update_view, delete_view (ALWAYS use create_view for SQL Views or Materialized Views — NEVER create a fake table named *_view!).`,
             `- Relationships: create_relationship, update_relationship, delete_relationship.`,
@@ -952,11 +1059,11 @@ export class AiArchitectService {
             `- Notes: add_note, update_note, delete_note.`,
             `- Custom Types & Enums: upsert_custom_type, delete_custom_type, upsert_enum, delete_enum.`,
             `- SQL Header & Layout: set_sql_header, import_schema (sql/dbml/json), auto_layout, update_diagram_metadata.`,
-            `- Audit & Export: analyze_schema_quality (returns score 0-100 + findings), export_schema (sql/dbml/mermaid/json).`,
-            `- Versioning & GitHub: create_version (saves v1, v2...), list_versions, restore_revision, get_github_status, link_github_repository, push_to_github (supports SQL, DBML, lossless drawDB JSON, Mermaid + versions/vN/ archives), pull_from_github.`,
-            `Use the exact native tool for each DER element, then reply concisely in the user's language with clean Markdown.`,
+            `- Audit, Diff, Graph & Export: analyze_schema_quality, get_dialect_capabilities, diff_revisions, analyze_graph_topology, find_table_path, analyze_blast_radius, dynamic_graph_search, export_schema (sql/dbml/mermaid/json/prisma/drizzle/sqlalchemy/django/graphml/graphql/pgq).`,
+            `- Versioning & GitHub: create_version (saves v1, v2...), list_versions, restore_revision, get_github_status, link_github_repository, push_to_github, pull_from_github.`,
+            `Use the exact native tool for each DER element, follow the dialect conventions above, then reply concisely in the user's language with clean Markdown.`,
           ].join("\n")
-        : `The current user has READ-ONLY (viewer) permission on this diagram. You may use read-only inspection tools (analyze_schema_quality, list_versions, export_schema, get_github_status) to answer questions, review normalization, or suggest indexes, and MUST NOT attempt to modify the schema.`,
+        : `The current user has READ-ONLY (viewer) permission on this diagram. You may use read-only inspection tools (analyze_schema_quality, get_dialect_capabilities, diff_revisions, analyze_graph_topology, find_table_path, analyze_blast_radius, dynamic_graph_search, list_versions, export_schema, get_github_status) to answer questions, review normalization, or suggest indexes, and MUST NOT attempt to modify the schema.`,
     ].join("\n\n");
 
     const llmMessages: LlmChatMessage[] = [
@@ -1097,17 +1204,105 @@ export class AiArchitectService {
           });
         }
         case "export_schema": {
-          const fmt =
-            args.format === "dbml" ||
-            args.format === "mermaid" ||
-            args.format === "json"
+          const validFormats = new Set([
+            "sql",
+            "dbml",
+            "mermaid",
+            "json",
+            "prisma",
+            "drizzle",
+            "sqlalchemy",
+            "django",
+            "graphml",
+            "graphql",
+            "pgq",
+          ]);
+          const fmt = (
+            typeof args.format === "string" && validFormats.has(args.format)
               ? args.format
-              : "sql";
-          const output = this.schemaMutationService.exportSchema(diagramId, fmt);
+              : "sql"
+          ) as Parameters<SchemaMutationService["exportSchema"]>[1];
+          const dialect =
+            typeof args.dialect === "string"
+              ? (args.dialect as DatabaseDialect)
+              : undefined;
+          const output = this.schemaMutationService.exportSchema(
+            diagramId,
+            fmt,
+            dialect,
+          );
           return ok(`Exported ${fmt.toUpperCase()} (${output.length} chars)`, {
             format: fmt,
             output,
           });
+        }
+        case "get_dialect_capabilities": {
+          const dialect =
+            typeof args.dialect === "string"
+              ? (args.dialect as DatabaseDialect)
+              : undefined;
+          const caps = this.schemaMutationService.getDialectCapabilities(
+            diagramId,
+            dialect,
+          );
+          return ok(`Dialect capabilities for ${caps.dialect}`, caps);
+        }
+        case "diff_revisions": {
+          const fromRev = Number(args.fromRevision ?? 1);
+          const toRev =
+            args.toRevision !== undefined ? Number(args.toRevision) : undefined;
+          const diff = this.schemaMutationService.diffRevisions(
+            diagramId,
+            fromRev,
+            toRev,
+          );
+          return ok(
+            `Generated migration diff (${diff.changesCount} change(s))`,
+            diff,
+          );
+        }
+        case "analyze_graph_topology": {
+          const graph = this.schemaMutationService.analyzeGraph(diagramId);
+          return ok(
+            `Analyzed graph: ${graph.nodeCount} nodes, ${graph.edgeCount} edges, ${graph.connectedComponents.length} components, ${graph.dependencyCycles.length} cycles`,
+            graph,
+          );
+        }
+        case "find_table_path": {
+          const res = this.schemaMutationService.findTablePath(
+            diagramId,
+            String(args.fromTable ?? ""),
+            String(args.toTable ?? ""),
+          );
+          return ok(
+            res.found
+              ? `Found ${res.hops}-hop path: ${res.tables.join(" -> ")}`
+              : `No FK path between ${res.fromTable} and ${res.toTable}`,
+            res,
+          );
+        }
+        case "analyze_blast_radius": {
+          const maxDepth =
+            typeof args.maxDepth === "number" ? args.maxDepth : 5;
+          const res = this.schemaMutationService.analyzeBlastRadius(
+            diagramId,
+            String(args.table ?? ""),
+            maxDepth,
+          );
+          return ok(
+            `Blast radius for "${res.sourceTable}": ${res.totalImpactedTables} dependent table(s), ${res.cascadeImpactedTables} via CASCADE`,
+            res,
+          );
+        }
+        case "dynamic_graph_search": {
+          const res = this.schemaMutationService.dynamicGraphSearch(
+            diagramId,
+            String(args.query ?? ""),
+          );
+          return ok(
+            `Search "${res.query}" matched ${res.matchCount} item(s) across ${res.matchedTableIds.length} table(s)`,
+            res,
+          );
         }
         case "get_github_status": {
           if (!this.githubService) {

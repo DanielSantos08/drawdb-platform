@@ -12,6 +12,9 @@ export const GitHubExportFormatSchema = z.enum([
   "drizzle",
   "sqlalchemy",
   "django",
+  "graphml",
+  "graphql",
+  "pgq",
 ]);
 export type GitHubExportFormat = z.infer<typeof GitHubExportFormatSchema>;
 

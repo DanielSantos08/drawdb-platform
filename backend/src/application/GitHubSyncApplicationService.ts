@@ -14,6 +14,9 @@ import {
   type WorkspaceGitHubConnectionView,
 } from "../domain/entities/github.js";
 import { defaultOrmCodecRegistry } from "../infrastructure/orms/OrmCodecRegistry.js";
+import { defaultGraphMlCodec } from "../infrastructure/graphs/GraphMlCodec.js";
+import { defaultGraphQlSdlCodec } from "../infrastructure/graphs/GraphQlSdlCodec.js";
+import { defaultSqlPgqCodec } from "../infrastructure/graphs/SqlPgqCodec.js";
 import type { AuthenticatedPrincipal } from "../domain/entities/security.js";
 import {
   DomainError,
@@ -115,6 +118,12 @@ function formatExtension(format: GitHubExportFormat): string {
       return ".sqlalchemy.py";
     case "django":
       return ".django.py";
+    case "graphml":
+      return ".graphml";
+    case "graphql":
+      return ".graphql";
+    case "pgq":
+      return ".pgq.sql";
   }
 }
 
@@ -535,6 +544,21 @@ export class GitHubSyncApplicationService {
           fmt,
           defaultOrmCodecRegistry.get(fmt).exportOrm(sourceDocument),
         );
+      } else if (fmt === "graphml") {
+        renderedByFormat.set(
+          "graphml",
+          defaultGraphMlCodec.exportGraphMl(sourceDocument),
+        );
+      } else if (fmt === "graphql") {
+        renderedByFormat.set(
+          "graphql",
+          defaultGraphQlSdlCodec.exportGraphQlSdl(sourceDocument),
+        );
+      } else if (fmt === "pgq") {
+        renderedByFormat.set(
+          "pgq",
+          defaultSqlPgqCodec.exportSqlPgq(sourceDocument),
+        );
       }
     }
 
@@ -597,8 +621,7 @@ export class GitHubSyncApplicationService {
     const shouldWriteManifest =
       parsedPath.isDirectoryMode ||
       shouldWriteVersionArchive ||
-      selectedFormats.includes("json") ||
-      selectedFormats.includes("mermaid");
+      selectedFormats.some((f) => f !== "sql" && f !== "dbml");
 
     if (shouldWriteManifest) {
       filesToWrite.push({

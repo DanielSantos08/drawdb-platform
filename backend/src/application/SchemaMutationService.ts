@@ -33,6 +33,23 @@ import {
   generateSchemaMigrationDiff,
   type MigrationDiffResult,
 } from "../domain/services/schemaMigrationDiff.js";
+import {
+  analyzeBlastRadius,
+  analyzeSchemaGraph,
+  dynamicGraphSearch,
+  findShortestTablePath,
+  type BlastRadiusReport,
+  type DynamicGraphSearchResult,
+  type SchemaGraphTopologyReport,
+  type ShortestPathResult,
+} from "../domain/services/schemaGraphEngine.js";
+import {
+  getDialectGuidance,
+  type DialectGuidanceProfile,
+} from "../infrastructure/dialects/dialectPromptGuide.js";
+import { defaultGraphMlCodec } from "../infrastructure/graphs/GraphMlCodec.js";
+import { defaultGraphQlSdlCodec } from "../infrastructure/graphs/GraphQlSdlCodec.js";
+import { defaultSqlPgqCodec } from "../infrastructure/graphs/SqlPgqCodec.js";
 import { defaultOrmCodecRegistry } from "../infrastructure/orms/OrmCodecRegistry.js";
 import type { OrmFormat } from "../infrastructure/orms/types.js";
 import {
@@ -554,12 +571,29 @@ export class SchemaMutationService {
 
   exportSchema(
     diagramId: string,
-    format: "sql" | "dbml" | "mermaid" | "json" | OrmFormat,
+    format:
+      | "sql"
+      | "dbml"
+      | "mermaid"
+      | "json"
+      | OrmFormat
+      | "graphml"
+      | "graphql"
+      | "pgq",
     dialectOverride?: DatabaseDialect,
   ): string {
     const record = this.diagramService.getDiagramOrThrow(diagramId);
     if (format === "dbml") return this.codec.exportDbml(record.document);
     if (format === "mermaid") return this.codec.exportMermaid(record.document);
+    if (format === "graphml") {
+      return defaultGraphMlCodec.exportGraphMl(record.document);
+    }
+    if (format === "graphql") {
+      return defaultGraphQlSdlCodec.exportGraphQlSdl(record.document);
+    }
+    if (format === "pgq") {
+      return defaultSqlPgqCodec.exportSqlPgq(record.document);
+    }
     if (defaultOrmCodecRegistry.isOrmFormat(format)) {
       return defaultOrmCodecRegistry.get(format).exportOrm(record.document);
     }
@@ -577,6 +611,42 @@ export class SchemaMutationService {
       });
     }
     return this.codec.exportSql(record.document, dialectOverride);
+  }
+
+  analyzeGraph(diagramId: string): SchemaGraphTopologyReport {
+    const record = this.diagramService.getDiagramOrThrow(diagramId);
+    return analyzeSchemaGraph(record.document);
+  }
+
+  findTablePath(
+    diagramId: string,
+    fromTable: string,
+    toTable: string,
+  ): ShortestPathResult {
+    const record = this.diagramService.getDiagramOrThrow(diagramId);
+    return findShortestTablePath(record.document, fromTable, toTable);
+  }
+
+  analyzeBlastRadius(
+    diagramId: string,
+    table: string,
+    maxDepth = 5,
+  ): BlastRadiusReport {
+    const record = this.diagramService.getDiagramOrThrow(diagramId);
+    return analyzeBlastRadius(record.document, table, maxDepth);
+  }
+
+  dynamicGraphSearch(diagramId: string, query: string): DynamicGraphSearchResult {
+    const record = this.diagramService.getDiagramOrThrow(diagramId);
+    return dynamicGraphSearch(record.document, query);
+  }
+
+  getDialectCapabilities(
+    diagramId: string,
+    dialectOverride?: DatabaseDialect,
+  ): DialectGuidanceProfile {
+    const record = this.diagramService.getDiagramOrThrow(diagramId);
+    return getDialectGuidance(dialectOverride ?? record.document.database);
   }
 
   diffRevisions(
@@ -1120,7 +1190,7 @@ export class SchemaMutationService {
 
   importSchema(params: {
     diagramId: string;
-    format: "sql" | "dbml" | "json";
+    format: "sql" | "dbml" | "json" | "graphml";
     sourceCode: string;
     dialect?: DatabaseDialect;
     mode?: "replace" | "merge";
@@ -1136,9 +1206,11 @@ export class SchemaMutationService {
         importedDoc =
           params.format === "json"
             ? parseDrawDbJsonDocument(params.sourceCode, targetDialect)
-            : params.format === "dbml"
-              ? this.codec.importDbml(params.sourceCode, targetDialect)
-              : this.codec.importSql(params.sourceCode, targetDialect);
+            : params.format === "graphml"
+              ? defaultGraphMlCodec.importGraphMl(params.sourceCode, targetDialect)
+              : params.format === "dbml"
+                ? this.codec.importDbml(params.sourceCode, targetDialect)
+                : this.codec.importSql(params.sourceCode, targetDialect);
       } catch (err) {
         if (err instanceof SchemaValidationError) throw err;
         throw new SchemaValidationError(
