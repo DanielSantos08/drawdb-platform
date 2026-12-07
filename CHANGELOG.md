@@ -5,6 +5,32 @@ All notable changes to **drawDB Platform** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-07
+
+### Added
+
+- **Rich Multi-Page PDF Report (`exportRichPdf.js`)**:
+  - Generates a landscape cover page with diagram metadata and an auto-focused high-resolution diagram snapshot, followed by portrait pages detailing every table, column, constraint (`PK`/`FK`/`NOT NULL`/`UNIQUE`/`AUTO_INC`/`DEFAULT`), index, relationship, view, enum, and custom type.
+- **Auto-Focused Visual Exports (`PNG`, `JPEG`, `SVG`, `PDF`, Clipboard)**:
+  - Temporarily frames all visible diagram objects (respecting hidden tables/areas) before capture and restores the user's pan/zoom immediately afterward, preventing viewport-clipped exports.
+  - Added immediate loading Toasts, button `<Spin>` indicators, and `aria-busy` accessibility states across all async ERD and Graph exports.
+- **1-Click Focus / Fullscreen Canvas Mode**:
+  - Added Expand/Compress controls in the top header, ERD bottom toolbar, and Graph Workspace bar to hide side panels and work across 100% of the viewport.
+- **Multi-Table JOIN Path Builder (`findMultiTableJoinPath`)**:
+  - Chain 2 to 8 tables (`+ Table`) in the Graph Inspector **JOIN Path** tab to compute the shortest FK path across consecutive tables and generate one deduplicated `SELECT ... FROM ... JOIN ...` SQL query.
+- **Built-In Multi-Page Bilingual Documentation Portal (`/docs`, `/docs/:topicId`, `/docs/:topicId/:subtopicId`)**:
+  - 3-column layout with full topic/subtopic navigation sidebar, real platform screenshots with zoom lightbox, copyable SQL/ORM/MCP/CLI examples, full-text search, `PT-BR` / `EN` switcher, and a native **Keyboard Shortcuts** modal in the editor Help menu.
+
+### Changed & Fixed
+
+- **Graph Workspace & Export Fixes**:
+  - Fixed Graph SVG export (`buildStandaloneGraphSvg`) to compute exact bounding-box `viewBox`, reset screen pan/zoom transform, inject theme background, and inline-resolve all `var(--semi-color-*)` tokens; added standalone **Graph PNG** export.
+  - Made `computeGraphLayout` cluster-aware when `groupBy` is active so grouped nodes render in distinct non-overlapping regions.
+  - Synced left `SidePanel` visibility toggles (`table.hidden`, `area.hidden`) and table selection directly into Graph Mode, plus full-bleed SVG height and auto-fit on load.
+  - Fixed Toolbar Export dropdown click handling (`ControlPanel.jsx`), legacy template numeric-index FK resolution (`BaseSqlDialectAdapter.ts`), and dot-path `sendFile` serving (`appServer.ts`).
+- **Self-Hosted Cleanup**:
+  - Removed Vercel analytics (`@vercel/analytics`), `vercel.json`, upstream `MigrationBanner`, broken `/bug-report` emailer (`LexicalEditor`), upstream Discord/X/Sponsor links, and `drawdb-io` star counter calls.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added

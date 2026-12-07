@@ -1,6 +1,6 @@
 {
   "name": "@drawdb-selfhosted/backend",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Clean Hexagonal Backend, Real-Time WebSocket Engine, and Read/Write MCP Server for drawDB",
   "type": "module",
