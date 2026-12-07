@@ -19,6 +19,7 @@ import {
 import { usePlatform } from "../context/PlatformInternalContext";
 import { usePlatformI18n } from "../i18n/platformI18n";
 import GitHubSyncModal from "./GitHubSyncModal";
+import SchemaDiffModal from "./SchemaDiffModal";
 
 export default function ServerRevisionsPanel() {
   const platform = usePlatform();
@@ -28,6 +29,7 @@ export default function ServerRevisionsPanel() {
   const [creating, setCreating] = useState(false);
   const [summaryInput, setSummaryInput] = useState("");
   const [restoringId, setRestoringId] = useState(null);
+  const [diffModalOpen, setDiffModalOpen] = useState(false);
 
   // Integrated GitHub state
   const [ghConn, setGhConn] = useState(null);
@@ -268,11 +270,22 @@ export default function ServerRevisionsPanel() {
             backgroundColor: "var(--semi-color-fill-0)",
           }}
         >
-          <div
-            className="text-xs font-semibold"
-            style={{ color: "var(--semi-color-text-0)" }}
-          >
-            {pt("rev.createTitle")}
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold ddb-text-primary">
+              {pt("rev.createTitle")}
+            </div>
+            {versions.length > 0 && (
+              <Button
+                size="small"
+                type="tertiary"
+                onClick={() => setDiffModalOpen(true)}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs">
+                  <i className="fa-solid fa-code-compare" />
+                  <span>{pt("diff.openBtn")}</span>
+                </span>
+              </Button>
+            )}
           </div>
           <Input
             value={summaryInput}
@@ -480,6 +493,12 @@ export default function ServerRevisionsPanel() {
           loadGitHubState();
           fetchVersions();
         }}
+      />
+
+      <SchemaDiffModal
+        visible={diffModalOpen}
+        onClose={() => setDiffModalOpen(false)}
+        versions={versions}
       />
     </div>
   );

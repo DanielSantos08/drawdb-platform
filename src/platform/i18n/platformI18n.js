@@ -666,6 +666,22 @@ const MESSAGES = {
     "wiz.ormDialectMismatch":
       "Detectamos provider {{detected}} no código, mas o banco selecionado é {{current}}.",
     "wiz.ormSwitchDialect": "Alinhar para {{detected}}",
+
+    // Visual Schema Diff & Migration Studio
+    "diff.openBtn": "Diff / Migration",
+    "diff.title": "Diff de Schema & SQL de Migração",
+    "diff.fromLabel": "Versão Base (Origem)",
+    "diff.toLabel": "Versão Alvo (Destino)",
+    "diff.currentLive": "Diagrama Atual (ao vivo)",
+    "diff.selectBaseline": "Selecione uma versão base",
+    "diff.needVersion":
+      "Crie ao menos uma Versão manual para gerar SQL de migração incremental.",
+    "diff.selectHint": "Selecione as versões acima para comparar.",
+    "diff.changes": "alteração(ões)",
+    "diff.noSummary": "Sem resumo",
+    "diff.noChangesSql":
+      "-- Nenhuma alteração estrutural detectada entre as revisões.",
+    "diff.error": "Falha ao calcular diff entre revisões.",
   },
   en: {
     // Common
@@ -1321,6 +1337,21 @@ const MESSAGES = {
     "wiz.ormDialectMismatch":
       "Detected {{detected}} provider in your code, while the selected database is {{current}}.",
     "wiz.ormSwitchDialect": "Switch to {{detected}}",
+
+    // Visual Schema Diff & Migration Studio
+    "diff.openBtn": "Diff / Migration",
+    "diff.title": "Schema Diff & SQL Migration",
+    "diff.fromLabel": "Baseline Version (From)",
+    "diff.toLabel": "Target Version (To)",
+    "diff.currentLive": "Current Diagram (live)",
+    "diff.selectBaseline": "Select a baseline version",
+    "diff.needVersion":
+      "Save at least one manual Version to generate an incremental SQL migration.",
+    "diff.selectHint": "Select two versions above to compare.",
+    "diff.changes": "change(s)",
+    "diff.noSummary": "No summary",
+    "diff.noChangesSql": "-- No structural changes detected between revisions.",
+    "diff.error": "Failed to compute diff between revisions.",
   },
 };
 

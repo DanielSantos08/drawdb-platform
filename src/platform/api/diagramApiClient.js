@@ -683,5 +683,26 @@ export function createDiagramApiClient(getIdentity) {
         },
       );
     },
+
+    async diffDiagramRevisions(diagramId, fromRevision, toRevision, dialect) {
+      const params = new URLSearchParams({
+        fromRevision: String(fromRevision),
+      });
+      if (
+        toRevision !== undefined &&
+        toRevision !== null &&
+        toRevision !== ""
+      ) {
+        params.set("toRevision", String(toRevision));
+      }
+      if (dialect) params.set("dialect", dialect);
+      return requestJson(
+        `/diagrams/${encodeURIComponent(diagramId)}/diff?${params.toString()}`,
+        {
+          method: "GET",
+          headers: headers(),
+        },
+      );
+    },
   };
 }

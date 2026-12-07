@@ -169,3 +169,37 @@
   background-color: var(--semi-color-fill-0);
   border: 1px solid var(--semi-color-border);
 }
+
+/* Semantic Design System Utilities (eliminating repetitive inline styles) */
+.ddb-panel-header {
+  border-bottom: 1px solid var(--semi-color-border);
+}
+
+.ddb-text-primary {
+  color: var(--semi-color-text-0);
+}
+
+.ddb-text-secondary {
+  color: var(--semi-color-text-1);
+}
+
+.ddb-text-muted {
+  color: var(--semi-color-text-2);
+}
+
+.ddb-list-item {
+  background-color: var(--semi-color-fill-0);
+  border: 1px solid var(--semi-color-border);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ddb-list-item:hover {
+  background-color: var(--semi-color-fill-1);
+}
+
+.ddb-list-item:focus-visible {
+  outline: 2px solid var(--semi-color-primary);
+  outline-offset: 2px;
+}
