@@ -1,13 +1,13 @@
 <div align="center">
   <img width="68" alt="drawDB Platform logo" src="./src/assets/icon-dark.png" />
   <h1>drawDB Platform</h1>
-  <p><strong>Self-Hosted Collaborative SQL Modeling Platform — Real-Time Teams, Interactive Line Routing, GitHub GitOps, Embedded AI Architect, and a 44-Tool Native MCP Server.</strong></p>
+  <p><strong>Self-Hosted Collaborative SQL Modeling Platform — Real-Time Teams, Unified 6-Dialect Engine (MariaDB, PostgreSQL, MySQL, SQLite, MSSQL, Oracle), Interactive Graph Explorer, ORM Codecs, GitHub GitOps, Embedded AI Architect, and a 50-Tool Native MCP Server.</strong></p>
 
   <p>
     <a href="https://github.com/DanielSantos08/drawdb-platform/releases"><img src="https://img.shields.io/github/v/release/DanielSantos08/drawdb-platform?display_name=tag&color=2563eb&label=Release" alt="Latest Release" /></a>
     <a href="https://github.com/DanielSantos08/drawdb-platform/actions/workflows/build.yml"><img src="https://github.com/DanielSantos08/drawdb-platform/actions/workflows/build.yml/badge.svg" alt="CI Build & Tests" /></a>
     <a href="https://github.com/DanielSantos08/drawdb-platform/pkgs/container/drawdb-platform"><img src="https://img.shields.io/badge/Docker-GHCR%20Multi--Arch-0ea5e9?logo=docker&logoColor=white" alt="GHCR Container Image" /></a>
-    <a href="#connecting-mcp-clients-44-tools"><img src="https://img.shields.io/badge/MCP%20Server-44%20Tools-7c3aed" alt="44 MCP Tools" /></a>
+    <a href="#connecting-mcp-clients-50-tools"><img src="https://img.shields.io/badge/MCP%20Server-50%20Tools-7c3aed" alt="50 MCP Tools" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-16a34a" alt="AGPL-3.0 License" /></a>
     <a href="https://github.com/drawdb-io/drawdb"><img src="https://img.shields.io/badge/Based%20on-drawdb--io%2Fdrawdb-4b5563?logo=github" alt="Official drawDB" /></a>
   </p>
@@ -16,9 +16,9 @@
     <a href="#quick-start-docker">Quick Start</a> ·
     <a href="#why-drawdb-platform">Why This Platform</a> ·
     <a href="#feature-showcase">Feature Showcase</a> ·
-    <a href="#connecting-mcp-clients-44-tools">MCP Server (44 Tools)</a> ·
+    <a href="#connecting-mcp-clients-50-tools">MCP Server (50 Tools)</a> ·
     <a href="#architecture-overview">Architecture</a> ·
-    <a href="#contributing--forking">Contributing</a>
+    <a href="./CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
@@ -32,7 +32,7 @@
 
 ## Quick Start (Docker)
 
-Run the entire stack — React SPA, REST API, WebSocket collaboration engine, 44-tool Streamable HTTP MCP server, and SQLite WAL database — in a single container on port `3000`:
+Run the entire stack — React SPA, REST API, WebSocket collaboration engine, 50-tool Streamable HTTP MCP server, and SQLite WAL database — in a single container on port `3000`:
 
 ### Option A — Pull Pre-Built Image from GHCR
 
@@ -74,17 +74,20 @@ All platform extensions are cleanly isolated in `src/platform/` and `backend/` (
 
 ## Why drawDB Platform?
 
-| Capability                     | Official drawDB            | drawDB Platform                                                                                                                                                                                                                                                                                                       |
-| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Multi-User Auth & Security** | Local browser storage      | **scrypt** passwords, **HttpOnly** sessions, device inventory, synced preferences, **AES-256-GCM** `SecretVault` persisted in volume, CSRF Origin checks, invite-only mode (`ALLOW_PUBLIC_SIGNUP=false`)                                                                                                              |
-| **Workspaces & RBAC**          | Single-user browser        | Personal + unlimited **Team Workspaces**, one-time **Invite Links** (`ddb_inv_...`), and unified RBAC (`owner`, `admin`, `editor`, `viewer`) enforced across REST, WebSocket, AI, and MCP                                                                                                                             |
-| **Real-Time Collaboration**    | Static share snapshots     | Live **WebSocket rooms** with granular delta sync, presence avatars, zoom-aware cursors, and granular public links (**Restricted**, **View-Only**, **Collaborative Edit**) with token rotation & expiry                                                                                                               |
-| **Relationship Routing**       | Automatic orthogonal lines | **Interactive Line Edit Mode** — double-click any FK line to drag orthogonal segments (`ns-resize` / `ew-resize`), persisted waypoints, Undo/Redo, and Reset route                                                                                                                                                    |
-| **Versioning & History**       | Browser-local undo stack   | **Manual Versions** (`v1`, `v2`, ...) synced to the header live pill and linked to GitHub PRs/commits, separated from the automatic server **Changes** sidesheet                                                                                                                                                      |
-| **GitHub GitOps Sync**         | Manual file export         | **Multi-format bidirectional GitHub sync** (`SQL DDL`, `DBML`, lossless `drawDB JSON`, `Mermaid ERD`) with `manifest.json`, immutable `versions/vN/` release archives, Pull Requests, repo file browser, and **Direct Import from GitHub** inside the New Diagram wizard                                              |
-| **Embedded AI Architect**      | Not included               | Multi-provider chat (**OpenAI, OpenRouter, Groq, Anthropic, Gemini, local Ollama**) with live tool execution covering **all 8 native DER tabs** (Tables, Views, Relationships, Subject Areas, Notes, Types, Enums, SQL Header), deterministic schema quality auditor, optimistic chat UI, and safe Markdown rendering |
-| **Native MCP Server**          | Not included               | **44-tool Streamable HTTP (`/mcp`) & `stdio` MCP Server** with scoped personal API keys (`ddb_live_...`), schema auditing, native Views/Types, versioning, and GitHub GitOps                                                                                                                                          |
-| **Packaging & Persistence**    | Static frontend container  | **Single multi-arch Docker image** (`linux/amd64`, `linux/arm64`) with embedded **SQLite WAL** (`node:sqlite`, zero external DB required)                                                                                                                                                                             |
+| Capability                     | Official drawDB            | drawDB Platform                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Multi-User Auth & Security** | Local browser storage      | **scrypt** passwords, **HttpOnly** sessions, device inventory, synced preferences, **AES-256-GCM** `SecretVault` persisted in volume, CSRF Origin checks, invite-only mode (`ALLOW_PUBLIC_SIGNUP=false`)                                                                                                                                                |
+| **Workspaces & RBAC**          | Single-user browser        | Personal + unlimited **Team Workspaces**, one-time **Invite Links** (`ddb_inv_...`), and unified RBAC (`owner`, `admin`, `editor`, `viewer`) enforced across REST, WebSocket, AI, and MCP                                                                                                                                                               |
+| **Real-Time Collaboration**    | Static share snapshots     | Live **WebSocket rooms** with granular delta sync, presence avatars, zoom-aware cursors, and granular public links (**Restricted**, **View-Only**, **Collaborative Edit**) with token rotation & expiry                                                                                                                                                 |
+| **Relationship Routing**       | Automatic orthogonal lines | **Interactive Line Edit Mode** — double-click any FK line to drag orthogonal segments (`ns-resize` / `ew-resize`), persisted waypoints, Undo/Redo, and Reset route                                                                                                                                                                                      |
+| **Versioning & History**       | Browser-local undo stack   | **Manual Versions** (`v1`, `v2`, ...) synced to the header live pill and linked to GitHub PRs/commits, separated from the automatic server **Changes** sidesheet                                                                                                                                                                                        |
+| **Native 6-Dialect Engine**    | Basic dialect templates    | Dedicated `SqlDialectRegistry` adapters for **MariaDB** (native `UUID`, `VECTOR(N)`, `INET4/INET6`, `WITH SYSTEM VERSIONING`), **PostgreSQL** (`pg_dump` sanitizer, `TIMESTAMPTZ`, `JSONB`, `VECTOR`, `LTREE`, partial/method indexes), **MySQL**, **SQLite**, **MSSQL**, and **Oracle** — verified in CI against live **PostgreSQL 17 & MariaDB 11.7** |
+| **ORM & Graph Codecs**         | SQL / DBML only            | Export to **Prisma**, **Drizzle TS**, **SQLAlchemy 2.0**, **Django Models**, **GraphML 1.0 XML** (Gephi/Cytoscape), **GraphQL SDL**, and **ISO SQL:2023 SQL/PGQ** (`CREATE PROPERTY GRAPH`) + incremental **SQL Migration Diff** (`diff_revisions`)                                                                                                     |
+| **Graph Explorer & Search**    | Static table list          | Interactive **Graph Explorer** modal with SVG topology visualization, hubs/bridge/orphan detection, shortest **SQL JOIN** pathfinder, **Blast Radius** (`ON DELETE CASCADE`) inspector, and dynamic fuzzy search with 1-hop neighbor expansion                                                                                                          |
+| **GitHub GitOps Sync**         | Manual file export         | **11-format bidirectional GitHub sync** (`SQL DDL`, `DBML`, lossless `drawDB JSON`, `Mermaid ERD`, `Prisma`, `Drizzle`, `SQLAlchemy`, `Django`, `GraphML`, `GraphQL SDL`, `SQL/PGQ`) with `manifest.json`, immutable `versions/vN/` release archives, Pull Requests, repo file browser, and **Direct Import from GitHub**                               |
+| **Embedded AI Architect**      | Not included               | Multi-provider chat (**OpenAI, OpenRouter, Groq, Anthropic, Gemini, local Ollama**) with dialect-aware system prompts, live tool execution covering **all 8 native DER tabs**, graph analytics, migration diffs, deterministic schema quality auditor, and safe Markdown rendering                                                                      |
+| **Native MCP Server**          | Not included               | **50-tool Streamable HTTP (`/mcp`) & `stdio` MCP Server** with scoped personal API keys (`ddb_live_...`), graph topology/blast-radius tools, dialect capabilities, ORM/Graph exports, schema auditing, native Views/Types, versioning, and GitHub GitOps                                                                                                |
+| **Packaging & Persistence**    | Static frontend container  | **Single multi-arch Docker image** (`linux/amd64`, `linux/arm64`) with embedded **SQLite WAL** (`node:sqlite`, zero external DB required)                                                                                                                                                                                                               |
 
 ---
 
@@ -171,7 +174,7 @@ Clean split-screen portal supporting cookie-only `HttpOnly` sessions, password s
 
 ---
 
-## Connecting MCP Clients (44 Tools)
+## Connecting MCP Clients (50 Tools)
 
 Generate a personal API key (`ddb_live_...`) under **Dashboard → Integrations → MCP & API Keys** and connect Cursor, Claude Desktop, Windsurf, Codex, or any Streamable HTTP MCP client:
 
@@ -188,8 +191,8 @@ Generate a personal API key (`ddb_live_...`) under **Dashboard → Integrations 
 }
 ```
 
-- **Read (`schema:read`, 9 tools):** `list_diagrams`, `get_diagram_overview`, `describe_table`, `search_schema`, `export_schema` (`sql`/`dbml`/`mermaid`/`json`), `list_revisions`, `list_versions`, `analyze_schema_quality`, `get_github_status`.
-- **Write, DER Modeling, Versioning & GitOps (`schema:write`, 35 tools):** `create_diagram`, `delete_diagram`, `update_diagram_metadata`, `import_schema` (`sql`/`dbml`/`json`), `auto_layout_diagram`, `create_version`, `restore_revision`, `create_table`, `update_table`, `delete_table`, `add_column`, `update_column`, `delete_column`, `create_relationship`, `update_relationship`, `delete_relationship`, `create_view`, `update_view`, `delete_view`, `add_index`, `delete_index`, `upsert_enum`, `delete_enum`, `upsert_custom_type`, `delete_custom_type`, `add_diagram_note`, `update_diagram_note`, `delete_diagram_note`, `create_subject_area`, `update_subject_area`, `delete_subject_area`, `set_sql_header`, `link_github_repository`, `push_to_github`, `pull_from_github`.
+- **Read (`schema:read`, 15 tools):** `list_diagrams`, `get_diagram_overview`, `describe_table`, `search_schema`, `export_schema` (`sql`/`dbml`/`mermaid`/`json`/`prisma`/`drizzle`/`sqlalchemy`/`django`/`graphml`/`graphql`/`pgq`), `diff_revisions`, `list_revisions`, `list_versions`, `analyze_schema_quality`, `analyze_graph_topology`, `find_table_path`, `analyze_blast_radius`, `dynamic_graph_search`, `get_dialect_capabilities`, `get_github_status`.
+- **Write, DER Modeling, Versioning & GitOps (`schema:write`, 35 tools):** `create_diagram`, `delete_diagram`, `update_diagram_metadata`, `import_schema` (`sql`/`dbml`/`json`/`graphml`), `auto_layout_diagram`, `create_version`, `restore_revision`, `create_table`, `update_table`, `delete_table`, `add_column`, `update_column`, `delete_column`, `create_relationship`, `update_relationship`, `delete_relationship`, `create_view`, `update_view`, `delete_view`, `add_index`, `delete_index`, `upsert_enum`, `delete_enum`, `upsert_custom_type`, `delete_custom_type`, `add_diagram_note`, `update_diagram_note`, `delete_diagram_note`, `create_subject_area`, `update_subject_area`, `delete_subject_area`, `set_sql_header`, `link_github_repository`, `push_to_github`, `pull_from_github`.
 
 Every mutating MCP call writes to SQLite WAL, logs a readable entry in **Changes**, and broadcasts live updates over WebSockets to all connected browser sessions.
 
@@ -217,7 +220,7 @@ flowchart LR
   subgraph Server["Unified Node.js 22 Server (:3000)"]
     HTTP["Express REST API\n(/api/v1/* + CSRF + RateLimit)"]
     WS["WebSocket Gateway\n(/ws Rooms & Presence)"]
-    MCP["Streamable HTTP MCP\n(/mcp · 44 Tools)"]
+    MCP["Streamable HTTP MCP\n(/mcp · 50 Tools)"]
 
     subgraph App["Application Services & Unified RBAC"]
       IAM["Identity & Workspace\nServices"]

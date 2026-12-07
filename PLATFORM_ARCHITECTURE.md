@@ -67,13 +67,13 @@ Runtime pragmas enabled on startup: `journal_mode = WAL`, `synchronous = NORMAL`
 
 ---
 
-## 5. MCP Server Tools (44 Total) & Full 8-Tab DER Parity
+## 5. MCP Server Tools (50 Total) & Full 8-Tab DER Parity
 
 Exposed at `POST /mcp` (Streamable HTTP) and `backend/src/mcp-stdio.ts` (`stdio`), sharing the same domain mutations and RBAC guards as the embedded AI Architect:
 
-- **Read (`schema:read`, 9 tools):** `list_diagrams`, `get_diagram_overview`, `describe_table`, `search_schema`, `export_schema` (`sql`/`dbml`/`mermaid`/`json`), `list_revisions`, `list_versions`, `analyze_schema_quality`, `get_github_status`.
+- **Read (`schema:read`, 15 tools):** `list_diagrams`, `get_diagram_overview`, `describe_table`, `search_schema`, `export_schema` (`sql`/`dbml`/`mermaid`/`json`/`prisma`/`drizzle`/`sqlalchemy`/`django`/`graphml`/`graphql`/`pgq`), `diff_revisions`, `list_revisions`, `list_versions`, `analyze_schema_quality`, `analyze_graph_topology`, `find_table_path`, `analyze_blast_radius`, `dynamic_graph_search`, `get_dialect_capabilities`, `get_github_status`.
 - **Write, DER Modeling, Versioning & GitOps (`schema:write`, 35 tools):**
-  - _Lifecycle & Layout:_ `create_diagram`, `delete_diagram`, `update_diagram_metadata`, `import_schema` (`sql`/`dbml`/`json`), `auto_layout_diagram`, `create_version`, `restore_revision`.
+  - _Lifecycle & Layout:_ `create_diagram`, `delete_diagram`, `update_diagram_metadata`, `import_schema` (`sql`/`dbml`/`json`/`graphml`), `auto_layout_diagram`, `create_version`, `restore_revision`.
   - _Tables, Columns & Indexes:_ `create_table`, `update_table`, `delete_table`, `add_column`, `update_column`, `delete_column`, `add_index`, `delete_index`.
   - _Native Views:_ `create_view`, `update_view`, `delete_view` (auto-resolves `baseTable`, FK `JOIN ON` clauses, aliased output columns, and `WHERE` conditions).
   - _Relationships, Areas, Notes, Types, Enums & SQL Header:_ `create_relationship`, `update_relationship`, `delete_relationship`, `create_subject_area`, `update_subject_area`, `delete_subject_area`, `add_diagram_note`, `update_diagram_note`, `delete_diagram_note`, `upsert_custom_type`, `delete_custom_type`, `upsert_enum`, `delete_enum`, `set_sql_header`.
