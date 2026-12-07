@@ -112,7 +112,7 @@ Double-click any relationship line to enter dedicated **Line Edit Mode**: drag h
   <img width="900" alt="Interactive Relationship Line Edit Mode" src="./docs/screenshots/05-line-edit-mode.png" />
 </div>
 
-### 2. Embedded AI Architect with Full 8-Tab DER Parity
+### 3. Embedded AI Architect with Full 8-Tab DER Parity
 
 Bring your own API key (OpenAI, OpenRouter, Groq, Claude, Gemini) or connect a local **Ollama** instance. The embedded architect understands and directly manipulates **all 8 native drawDB DER tabs** — creating real native **Views** (with base table, auto-inferred `JOIN ON`, aliased output columns, and `WHERE` clauses), **Custom Types**, **Enums**, **Indexes**, **Subject Areas**, **Notes**, and **SQL Headers** — alongside a deterministic `analyze_schema_quality` linter (`0–100` score + actionable findings), instant optimistic messaging, an accessible dynamic loader, and safe Markdown rendering.
 
@@ -120,7 +120,7 @@ Bring your own API key (OpenAI, OpenRouter, Groq, Claude, Gemini) or connect a l
   <img width="900" alt="Embedded AI Architect and Native Views Tab" src="./docs/screenshots/06-ai-assistant.png" />
 </div>
 
-### 3. Multi-Format GitHub GitOps & Structured Version Archives
+### 4. Multi-Format GitHub GitOps & Structured Version Archives
 
 Push schemas via **Pull Request** or **Direct Commit** in one or more formats simultaneously (**SQL DDL**, **DBML**, lossless **drawDB JSON** preserving coordinates/colors/waypoints/views/notes, and **Mermaid ERD** for READMEs), with a live Git tree preview and lossless `.drawdb.json` / `.sql` / `.dbml` Pull back into the canvas.
 
@@ -143,7 +143,7 @@ schemas/core-ecommerce/
   <img width="900" alt="Multi-Format GitHub GitOps Sync Modal" src="./docs/screenshots/08-github-multiformat.png" />
 </div>
 
-### 4. Manual Versions Integrated with GitHub & Separate Changes Log
+### 5. Manual Versions Integrated with GitHub & Separate Changes Log
 
 Create deliberate numbered **Versions** (`v1`, `v2`, ...) directly from the Editor, AI Assistant, or MCP — with optional automatic push to GitHub on save, per-version GitHub push/PR tracking badges, one-click restore, and a separate **Changes** sidesheet for automatic activity logs.
 
@@ -151,7 +151,7 @@ Create deliberate numbered **Versions** (`v1`, `v2`, ...) directly from the Edit
   <img width="900" alt="Manual Versions Panel Integrated with GitHub" src="./docs/screenshots/07-versions-github-sync.png" />
 </div>
 
-### 5. Unified Integrations Hub & 50-Tool MCP Server (`/dashboard/integrations`)
+### 6. Unified Integrations Hub & 50-Tool MCP Server (`/dashboard/integrations`)
 
 Centralizes workspace-scoped integrations (**AI Assistant** & **GitHub** with a guided 3-step Fine-grained PAT wizard) alongside personal **MCP API Keys (`ddb_live_...`)**, copy-ready universal **Streamable HTTP** config, and the live catalog of all **50 MCP tools** inheriting your workspace RBAC permissions.
 
@@ -159,7 +159,7 @@ Centralizes workspace-scoped integrations (**AI Assistant** & **GitHub** with a 
   <img width="900" alt="Unified Integrations Hub and 50 Available MCP Tools" src="./docs/screenshots/09-integrations-mcp.png" />
 </div>
 
-### 6. 3-Step New Diagram Wizard with Inline GitHub Import
+### 7. 3-Step New Diagram Wizard with Inline GitHub & ORM Import
 
 Start cleanly with **Details** (Name, Description, Target Workspace) → **Visual Database Engine Picker** (`PostgreSQL`, `MySQL`, `SQLite`, `MariaDB`, `MSSQL`, `Oracle SQL`, `Generic`) → **Start Source** (`Blank canvas`, `Import from database`, `SQL`, `DBML`, `JSON`, or **`Import from GitHub`** with inline PAT connection and repository/branch/file browser).
 
@@ -167,7 +167,7 @@ Start cleanly with **Details** (Name, Description, Target Workspace) → **Visua
   <img width="900" alt="3-Step New Diagram Wizard with GitHub Import" src="./docs/screenshots/04-new-diagram-wizard.png" />
 </div>
 
-### 7. Workspace Dashboard & Multi-Tenant Team Hub (`/dashboard`)
+### 8. Workspace Dashboard & Multi-Tenant Team Hub (`/dashboard`)
 
 Manage personal and team diagrams with `Ctrl+K` instant search, SQL dialect filtering, per-user starring, Grid/List views, duplicate/rename/move across workspaces, Starter Templates, and team RBAC with single-use invite links.
 
@@ -175,7 +175,15 @@ Manage personal and team diagrams with `Ctrl+K` instant search, SQL dialect filt
   <img width="900" alt="Workspace Dashboard" src="./docs/screenshots/02-dashboard.png" />
 </div>
 
-### 8. Self-Hosted Authentication & Invite Portal (`/login`, `/invite/:token`)
+### 9. Built-In Multi-Page Documentation Portal (`/docs`, `/docs/:topic/:subtopic`)
+
+Bilingual (`EN` / `PT-BR`) interactive documentation built right into the platform with a 3-column layout (full topic/subtopic tree sidebar, detailed guides with zoomable real screenshots and copyable SQL/ORM/MCP snippets, and per-page table of contents), instant full-text search, and a native Keyboard Shortcuts modal in the editor.
+
+<div align="center">
+  <img width="900" alt="Built-In Multi-Page Documentation Portal" src="./docs/screenshots/11-docs-portal.png" />
+</div>
+
+### 10. Self-Hosted Authentication & Invite Portal (`/login`, `/invite/:token`)
 
 Clean split-screen portal supporting cookie-only `HttpOnly` sessions, password strength validation, invite link acceptance, anti-open-redirect hardening, and bilingual `EN` / `PT-BR` Light & Dark themes.
 

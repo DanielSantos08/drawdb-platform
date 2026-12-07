@@ -377,7 +377,7 @@ export default function DocsPage() {
       {/* Main 3-Column Documentation Layout */}
       <div className="max-w-[1440px] w-full mx-auto flex-1 flex gap-6 px-6 py-7">
         {/* Left Navigation Aside (Topics + Nested Subtopics) */}
-        <aside className="w-64 shrink-0 hidden md:block">
+        <aside className="w-64 shrink-0 block md:hidden">
           <nav
             className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-2 space-y-1.5"
             aria-label={isPt ? "Índice da documentação" : "Documentation index"}
@@ -568,7 +568,7 @@ export default function DocsPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-1 gap-4">
                 {topics.map((t) => (
                   <div
                     key={t.id}
@@ -776,7 +776,7 @@ export default function DocsPage() {
                       ? `Outros subtópicos em ${activeTopic.title}`
                       : `More in ${activeTopic.title}`}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-1 gap-2.5">
                     {activeTopic.subtopics
                       .filter((s) => s.id !== activeSubtopic.id)
                       .map((s) => (
@@ -801,7 +801,7 @@ export default function DocsPage() {
               )}
 
               {/* Previous / Next Topic Pagination */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4">
+              <div className="grid grid-cols-2 sm:grid-cols-1 gap-3 pt-4">
                 {prevTopic ? (
                   <Link
                     to={`/docs/${prevTopic.id}`}
