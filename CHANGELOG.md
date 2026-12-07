@@ -5,6 +5,24 @@ All notable changes to **drawDB Platform** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-07
+
+### Added
+
+- **Visual Schema Diff & Migration Studio (`SchemaDiffModal.jsx`)**:
+  - Compare any saved Version (`v1`, `v2`, ...) against another Version or the live diagram inside the Versions sidesheet, with color-coded `ADD`/`ALTER`/`DROP` operation summaries, SQL migration preview, copy, and `.sql` download.
+- **Headless CI/CD CLI (`drawdb-cli`)**:
+  - Run `audit <file> --min-score <N>`, `export <file> --to <format>`, `graph <file>`, and `diff <v1> <v2>` directly in CI/CD pipelines across SQL, DBML, JSON, GraphML, Prisma, Drizzle, SQLAlchemy, and Django inputs.
+- **Unified Format Catalog & Frontend Unit Test Suite**:
+  - Single-source-of-truth `toolCatalog.ts` shared across REST API, AI Architect, and MCP Server.
+  - Added `npm run lint:all` (Frontend ESLint + Backend strict TypeScript unused checks) and `npm run test:frontend` (PK/FK trace, Graph layouts, 100% PT/EN i18n parity) wired into GitHub Actions CI.
+
+### Changed & Fixed
+
+- Modularized `GraphWorkspaceCanvas.jsx` into dedicated `graphLayouts.js` and `GraphInspectorPanel.jsx` modules with semantic Design System classes and `aria-live="polite"` regions.
+- Hardened `GraphMlCodec` (XML comments, CDATA support, typed validation errors) and `ormImporters` (multi-line Python `mapped_column`/`ForeignKey` statements and Prisma block comments).
+- Fixed upstream frontend bugs: PostgreSQL unbounded `VARCHAR` / empty `''` default false positives (`#1144`), explicit `NULL` marked as `NOT NULL` (`#1124`), cast defaults (`'{}'::jsonb`, `#158`), quoted Enum/Type names (`#1207`), `Backspace` canvas hotkey (`#717`), and Inkscape-safe SVG export background (`#612`).
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

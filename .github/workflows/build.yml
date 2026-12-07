@@ -28,11 +28,14 @@ jobs:
       - name: Install backend dependencies
         run: npm --prefix backend ci
 
-      - name: Run ESLint
-        run: npm run lint
+      - name: Run Frontend & Backend Lint
+        run: npm run lint:all
 
       - name: Build frontend & backend
         run: npm run build:all
+
+      - name: Run frontend unit tests
+        run: npm run test:frontend
 
       - name: Run backend test suites
         run: npm run test:backend
