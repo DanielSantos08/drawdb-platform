@@ -101,7 +101,7 @@ All platform extensions are cleanly isolated in `src/platform/` and `backend/` (
 Switch seamlessly between **Diagram (ERD)** and **Graph Mode** on the full canvas: inspect 50+ table schemas in **Nodes** or **Table-Cards** view, group nodes into non-overlapping clusters (Area, Schema, Role, Component), click any **PK or FK** to trace all correspondences bidirectionally, chain up to 8 tables in the **Multi-Table JOIN Path** builder, analyze **Blast Radius** (`ON DELETE CASCADE`), and export unclipped standalone **SVG**, **PNG**, **GraphML**, **GraphQL SDL**, or **SQL/PGQ**.
 
 <div align="center">
-  <img width="900" alt="Full-Canvas Graph Workspace and Topology Inspector" src="./docs/screenshots/10-graph-workspace.png" />
+  <img width="900" alt="Full-Canvas Graph Workspace and Topology Inspector" src="./docs/screenshots/10-graph-workspace.jpg" />
 </div>
 
 ### 2. Interactive Relationship Line Edit Mode & 1-Click Focus Mode

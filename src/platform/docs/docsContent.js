@@ -196,7 +196,7 @@ export const DOCS_CONTENT = {
       badge: "Schema Intelligence",
       summary:
         "Analise seu banco de dados como um grafo direcionado: descubra hubs, ciclos de dependência, densidade, caminhos de JOIN multi-tabela e Blast Radius.",
-      heroImage: "/docs/screenshots/10-graph-workspace.png",
+      heroImage: "/docs/screenshots/10-graph-workspace.jpg",
       heroCaption:
         "Workspace de Grafo em tela cheia com layouts, agrupamentos, PK/FK Trace e Inspetor lateral.",
       subtopics: [
@@ -646,7 +646,7 @@ node backend/dist/cli/drawdbCli.js audit --input schema.json`,
       badge: "Schema Intelligence",
       summary:
         "Inspect your schema as a formal directed graph: hubs, FK cycles, density, multi-table JOIN paths, and Blast Radius.",
-      heroImage: "/docs/screenshots/10-graph-workspace.png",
+      heroImage: "/docs/screenshots/10-graph-workspace.jpg",
       heroCaption:
         "Full-canvas Graph Workspace with layouts, cluster grouping, PK/FK Trace, and Topology Inspector.",
       subtopics: [
