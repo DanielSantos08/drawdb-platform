@@ -1,5 +1,6 @@
 import type { AiProviderKind } from "../../domain/entities/ai.js";
 import { DomainError } from "../../domain/errors.js";
+import { assertSafeOutboundUrl } from "../security/urlSecurity.js";
 
 export interface LlmToolDefinition {
   name: string;
@@ -51,14 +52,16 @@ export class LlmProviderAdapter {
     messages: LlmChatMessage[],
     tools: LlmToolDefinition[],
   ): Promise<LlmCompletionResult> {
-    switch (config.provider) {
+    const safeBaseUrl = assertSafeOutboundUrl(config.baseUrl, "LLM base URL");
+    const safeConfig: LlmInvokeConfig = { ...config, baseUrl: safeBaseUrl };
+    switch (safeConfig.provider) {
       case "anthropic":
-        return this.completeAnthropic(config, messages, tools);
+        return this.completeAnthropic(safeConfig, messages, tools);
       case "gemini":
-        return this.completeGemini(config, messages, tools);
+        return this.completeGemini(safeConfig, messages, tools);
       case "openai_compatible":
       default:
-        return this.completeOpenAiCompatible(config, messages, tools);
+        return this.completeOpenAiCompatible(safeConfig, messages, tools);
     }
   }
 

@@ -1,4 +1,5 @@
 import { DomainError } from "../../domain/errors.js";
+import { assertSafeOutboundUrl } from "../security/urlSecurity.js";
 
 export interface GitHubRepoSummary {
   fullName: string;
@@ -26,7 +27,7 @@ export class GitHubRestClient {
     private readonly token: string,
     apiBaseUrl = "https://api.github.com",
   ) {
-    this.baseUrl = apiBaseUrl.replace(/\/+$/, "");
+    this.baseUrl = assertSafeOutboundUrl(apiBaseUrl, "GitHub API base URL");
   }
 
   private async request<T>(

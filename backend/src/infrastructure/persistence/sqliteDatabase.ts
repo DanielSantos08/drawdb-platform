@@ -44,6 +44,9 @@ export function openSqliteConnection(
     PRAGMA synchronous = NORMAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA cache_size = -16000;
+    PRAGMA wal_autocheckpoint = 1000;
 
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -282,21 +285,49 @@ export function openSqliteConnection(
   return db;
 }
 
+const txDepthByDb = new WeakMap<DatabaseSync, number>();
+
 /**
  * Executes a synchronous callback inside an ACID BEGIN IMMEDIATE transaction.
+ * Supports safe nesting via SQLite SAVEPOINTs so composed services never fail
+ * with "cannot start a transaction within a transaction".
  */
 export function runInTransaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
+  const depth = txDepthByDb.get(db) ?? 0;
+  const savepointName = `sp_tx_${depth}`;
+
+  if (depth === 0) {
+    db.exec("BEGIN IMMEDIATE");
+  } else {
+    db.exec(`SAVEPOINT ${savepointName}`);
+  }
+  txDepthByDb.set(db, depth + 1);
+
   try {
     const result = fn();
-    db.exec("COMMIT");
+    if (depth === 0) {
+      db.exec("COMMIT");
+    } else {
+      db.exec(`RELEASE SAVEPOINT ${savepointName}`);
+    }
     return result;
   } catch (err) {
     try {
-      db.exec("ROLLBACK");
+      if (depth === 0) {
+        db.exec("ROLLBACK");
+      } else {
+        db.exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+        db.exec(`RELEASE SAVEPOINT ${savepointName}`);
+      }
     } catch {
       // Ignore rollback error if transaction already closed
     }
     throw err;
+  } finally {
+    if (depth === 0) {
+      txDepthByDb.delete(db);
+    } else {
+      txDepthByDb.set(db, depth);
+    }
   }
 }

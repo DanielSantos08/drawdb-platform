@@ -20,10 +20,40 @@ interface ManagedSocket extends WebSocket {
   clientId?: string;
   canWrite?: boolean;
   isAlive: boolean;
+  msgWindowStart: number;
+  msgCount: number;
+  joinWindowStart: number;
+  joinCount: number;
+}
+
+export interface WebSocketGatewayOptions {
+  corsAllowedOrigins?: string[];
+  authRequired?: boolean;
 }
 
 const MAX_WS_PAYLOAD_BYTES = 4 * 1024 * 1024;
 const HEARTBEAT_INTERVAL_MS = 25_000;
+const WS_MSG_WINDOW_MS = 5_000;
+const WS_MAX_MSGS_PER_WINDOW = 150;
+const WS_JOIN_WINDOW_MS = 60_000;
+const WS_MAX_JOINS_PER_WINDOW = 20;
+
+function isOriginAllowedForUpgrade(
+  originHeader: string | undefined,
+  hostHeader: string | undefined,
+  allowedOrigins: string[],
+): boolean {
+  // Non-browser clients (CLI, tests, Node WS) may omit Origin
+  if (!originHeader) return true;
+  if (allowedOrigins.includes(originHeader)) return true;
+  if (!hostHeader) return false;
+  try {
+    const parsedOrigin = new URL(originHeader);
+    return parsedOrigin.host.toLowerCase() === hostHeader.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 
 function sendJson(ws: WebSocket, payload: unknown): void {
   if (ws.readyState === WebSocket.OPEN) {
@@ -37,6 +67,9 @@ export class WebSocketGateway {
   private readonly unsubscribeBus: () => void;
   private readonly heartbeatTimer: NodeJS.Timeout;
 
+  private readonly allowedOrigins: string[];
+  private readonly authRequired: boolean;
+
   constructor(
     httpServer: HttpServer,
     private readonly diagramService: DiagramApplicationService,
@@ -44,7 +77,11 @@ export class WebSocketGateway {
     private readonly identityService: IdentityApplicationService,
     private readonly authorizationService: AuthorizationService,
     eventBus: IDomainEventBus,
+    options: WebSocketGatewayOptions = {},
   ) {
+    this.allowedOrigins = options.corsAllowedOrigins ?? [];
+    this.authRequired = options.authRequired ?? true;
+
     this.wss = new WebSocketServer({
       noServer: true,
       maxPayload: MAX_WS_PAYLOAD_BYTES,
@@ -53,6 +90,19 @@ export class WebSocketGateway {
     httpServer.on("upgrade", (req, socket, head) => {
       const url = new URL(req.url ?? "/", "http://localhost");
       if (url.pathname !== "/ws") {
+        socket.destroy();
+        return;
+      }
+
+      // Anti-CSWSH (Cross-Site WebSocket Hijacking) Origin verification
+      if (
+        !isOriginAllowedForUpgrade(
+          req.headers.origin,
+          req.headers.host,
+          this.allowedOrigins,
+        )
+      ) {
+        socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
         socket.destroy();
         return;
       }
@@ -175,12 +225,36 @@ export class WebSocketGateway {
   private handleConnection(socket: ManagedSocket): void {
     socket.sessionId = nanoid(12);
     socket.isAlive = true;
+    const now = Date.now();
+    socket.msgWindowStart = now;
+    socket.msgCount = 0;
+    socket.joinWindowStart = now;
+    socket.joinCount = 0;
 
     socket.on("pong", () => {
       socket.isAlive = true;
     });
 
     socket.on("message", (rawBuffer) => {
+      // Per-socket sliding-window rate limiter
+      const ts = Date.now();
+      if (ts - socket.msgWindowStart > WS_MSG_WINDOW_MS) {
+        socket.msgWindowStart = ts;
+        socket.msgCount = 1;
+      } else {
+        socket.msgCount += 1;
+        if (socket.msgCount > WS_MAX_MSGS_PER_WINDOW) {
+          sendJson(socket, {
+            type: "collab.error",
+            code: "RATE_LIMITED",
+            message: "WebSocket message rate limit exceeded.",
+          });
+          if (socket.msgCount > WS_MAX_MSGS_PER_WINDOW + 25) {
+            socket.close(1008, "Rate limit exceeded");
+          }
+          return;
+        }
+      }
       let decoded: unknown;
       try {
         decoded = JSON.parse(rawBuffer.toString("utf8"));
@@ -248,6 +322,22 @@ export class WebSocketGateway {
         }
 
         case "room.join": {
+          const joinTs = Date.now();
+          if (joinTs - socket.joinWindowStart > WS_JOIN_WINDOW_MS) {
+            socket.joinWindowStart = joinTs;
+            socket.joinCount = 1;
+          } else {
+            socket.joinCount += 1;
+            if (socket.joinCount > WS_MAX_JOINS_PER_WINDOW) {
+              sendJson(socket, {
+                type: "collab.error",
+                code: "RATE_LIMITED",
+                message: "Too many room.join requests.",
+              });
+              return;
+            }
+          }
+
           if (socket.diagramId && socket.diagramId !== msg.diagramId) {
             this.cleanupSocket(socket);
           }
@@ -261,6 +351,11 @@ export class WebSocketGateway {
 
           let existing = this.diagramService.findDiagram(msg.diagramId);
           if (!existing) {
+            if (this.authRequired && socket.principal.kind === "anonymous") {
+              throw new ForbiddenError(
+                "Authentication is required to create or join a new diagram.",
+              );
+            }
             const target =
               this.authorizationService.resolveTargetWorkspaceForCreation(
                 socket.principal,

@@ -370,6 +370,7 @@ export async function createPlatformServer(
     identityService,
     authorizationService,
     eventBus,
+    { corsAllowedOrigins, authRequired },
   );
 
   const sessionPurgeTimer = setInterval(() => {

@@ -100,10 +100,13 @@ export class SqliteAiRepository implements IAiPersistenceRepository {
   listMessages(diagramId: string, limit = 60): DiagramAiMessage[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM diagram_ai_messages
-         WHERE diagram_id = ?
-         ORDER BY created_at ASC
-         LIMIT ?`,
+        `SELECT * FROM (
+           SELECT rowid AS _rid, * FROM diagram_ai_messages
+           WHERE diagram_id = ?
+           ORDER BY created_at DESC, rowid DESC
+           LIMIT ?
+         )
+         ORDER BY created_at ASC, _rid ASC`,
       )
       .all(diagramId, limit) as unknown as MessageRow[];
 
@@ -145,6 +148,20 @@ export class SqliteAiRepository implements IAiPersistenceRepository {
         calls.length > 0 ? JSON.stringify(calls) : null,
         now,
       );
+
+    // Keep AI chat history bounded per diagram (300 most recent messages)
+    this.db
+      .prepare(
+        `DELETE FROM diagram_ai_messages
+         WHERE diagram_id = ?
+           AND id NOT IN (
+             SELECT id FROM diagram_ai_messages
+             WHERE diagram_id = ?
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT 300
+           )`,
+      )
+      .run(params.diagramId, params.diagramId);
 
     return {
       id: params.id,
