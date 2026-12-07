@@ -39,8 +39,37 @@ const SOURCE_KIND = {
   SQL: "sql",
   DBML: "dbml",
   JSON: "json",
+  ORM: "orm",
   GITHUB: "github",
 };
+
+const ORM_CHOICES = [
+  { id: "prisma", label: "Prisma", accept: ".prisma,.txt" },
+  { id: "drizzle", label: "Drizzle TS", accept: ".ts,.js,.txt" },
+  { id: "sqlalchemy", label: "SQLAlchemy", accept: ".py,.txt" },
+  { id: "django", label: "Django", accept: ".py,.txt" },
+];
+
+function detectOrmProviderDialect(orm, code) {
+  const src = String(code || "");
+  if (!src.trim()) return null;
+  if (orm === "prisma") {
+    const m = src.match(/provider\s*=\s*["']([^"']+)["']/i);
+    if (!m) return null;
+    const p = m[1].toLowerCase();
+    if (p.includes("postgres")) return DB.POSTGRES;
+    if (p.includes("mysql")) return DB.MYSQL;
+    if (p.includes("sqlite")) return DB.SQLITE;
+    if (p.includes("sqlserver")) return DB.MSSQL;
+  }
+  if (orm === "drizzle") {
+    if (/\bpgTable\s*\(/.test(src)) return DB.POSTGRES;
+    if (/\bmysqlTable\s*\(/.test(src)) return DB.MYSQL;
+    if (/\bsqliteTable\s*\(/.test(src)) return DB.SQLITE;
+    if (/\bmssqlTable\s*\(/.test(src)) return DB.MSSQL;
+  }
+  return null;
+}
 
 function slugifyDiagramName(name) {
   const clean = String(name || "")
@@ -70,6 +99,7 @@ export default function NewDiagramWizardModal({
   const [workspaceId, setWorkspaceId] = useState("");
   const [selectedDb, setSelectedDb] = useState(DB.POSTGRES);
   const [selectedSource, setSelectedSource] = useState(SOURCE_KIND.BLANK);
+  const [selectedOrm, setSelectedOrm] = useState("prisma");
 
   // Import code state (SQL / DBML / JSON / DB query output)
   const [importText, setImportText] = useState("");
@@ -266,6 +296,13 @@ export default function NewDiagramWizardModal({
         description: pt("wiz.sourceJsonDesc"),
       },
       {
+        id: SOURCE_KIND.ORM,
+        icon: "bi-boxes",
+        title: pt("wiz.sourceOrm"),
+        description: pt("wiz.sourceOrmDesc"),
+        badge: "ORM",
+      },
+      {
         id: SOURCE_KIND.GITHUB,
         icon: "bi-github",
         title: pt("wiz.sourceGithub"),
@@ -394,11 +431,12 @@ export default function NewDiagramWizardModal({
       return;
     }
 
-    // 2. SQL / DBML / JSON import via backend codec
+    // 2. SQL / DBML / JSON / ORM import via backend codec
     if (
       selectedSource === SOURCE_KIND.SQL ||
       selectedSource === SOURCE_KIND.DBML ||
-      selectedSource === SOURCE_KIND.JSON
+      selectedSource === SOURCE_KIND.JSON ||
+      selectedSource === SOURCE_KIND.ORM
     ) {
       if (!importText.trim()) {
         setError(pt("wiz.codeRequired"));
@@ -414,8 +452,10 @@ export default function NewDiagramWizardModal({
           ...(workspaceId ? { workspaceId } : {}),
         });
         createdId = created.diagramId;
+        const formatToUse =
+          selectedSource === SOURCE_KIND.ORM ? selectedOrm : selectedSource;
         const imported = await apiClient.importDiagramSchema(createdId, {
-          format: selectedSource,
+          format: formatToUse,
           sourceCode: importText,
           dialect: selectedDb,
           mode: "replace",
@@ -869,23 +909,82 @@ export default function NewDiagramWizardModal({
           </div>
         )}
 
-      {/* STEP 4B: Import SQL / DBML / JSON */}
+      {/* STEP 4B: Import SQL / DBML / JSON / ORM */}
       {step === STEP.IMPORT_DETAIL &&
         (selectedSource === SOURCE_KIND.SQL ||
           selectedSource === SOURCE_KIND.DBML ||
-          selectedSource === SOURCE_KIND.JSON) && (
+          selectedSource === SOURCE_KIND.JSON ||
+          selectedSource === SOURCE_KIND.ORM) && (
           <div className="space-y-3">
+            {selectedSource === SOURCE_KIND.ORM && (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="ddb-segmented" role="group" aria-label="ORM">
+                  {ORM_CHOICES.map((orm) => (
+                    <button
+                      key={orm.id}
+                      type="button"
+                      className="ddb-segmented-btn"
+                      data-active={selectedOrm === orm.id}
+                      onClick={() => setSelectedOrm(orm.id)}
+                    >
+                      {orm.label}
+                    </button>
+                  ))}
+                </div>
+                <Tag size="small" color="violet">
+                  {databases[selectedDb]?.name || selectedDb}
+                </Tag>
+              </div>
+            )}
+            {selectedSource === SOURCE_KIND.ORM &&
+              (() => {
+                const detected = detectOrmProviderDialect(
+                  selectedOrm,
+                  importText,
+                );
+                if (!detected || detected === selectedDb) return null;
+                const detectedLabel = databases[detected]?.name || detected;
+                return (
+                  <Banner
+                    type="info"
+                    closeIcon={null}
+                    description={
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
+                        <span>
+                          {pt("wiz.ormDialectMismatch", {
+                            detected: detectedLabel,
+                            current: databases[selectedDb]?.name || selectedDb,
+                          })}
+                        </span>
+                        <Button
+                          size="small"
+                          theme="solid"
+                          type="primary"
+                          onClick={() => setSelectedDb(detected)}
+                        >
+                          {pt("wiz.ormSwitchDialect", {
+                            detected: detectedLabel,
+                          })}
+                        </Button>
+                      </div>
+                    }
+                  />
+                );
+              })()}
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept={
-                    selectedSource === SOURCE_KIND.SQL
-                      ? ".sql,.txt"
-                      : selectedSource === SOURCE_KIND.DBML
-                        ? ".dbml,.txt"
-                        : ".json"
+                    selectedSource === SOURCE_KIND.ORM
+                      ? ORM_CHOICES.find((o) => o.id === selectedOrm)?.accept ||
+                        ".prisma,.ts,.py,.txt"
+                      : selectedSource === SOURCE_KIND.SQL
+                        ? ".sql,.txt"
+                        : selectedSource === SOURCE_KIND.DBML
+                          ? ".dbml,.txt"
+                          : ".json"
                   }
                   style={{ display: "none" }}
                   onChange={handleFileUpload}
@@ -905,7 +1004,10 @@ export default function NewDiagramWizardModal({
               </div>
               <Tag size="small" color="grey">
                 {databases[selectedDb]?.name || selectedDb} ·{" "}
-                {selectedSource.toUpperCase()}
+                {(selectedSource === SOURCE_KIND.ORM
+                  ? selectedOrm
+                  : selectedSource
+                ).toUpperCase()}
               </Tag>
             </div>
             <TextArea

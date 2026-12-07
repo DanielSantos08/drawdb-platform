@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./platform/styles/platformDesignSystem.css";
 
 @config '../tailwind.config.js';
 
@@ -234,7 +235,9 @@
   stroke-width: 2.5;
   fill: none;
   stroke-linecap: butt;
-  transition: stroke 0.2s ease, stroke-width 0.2s ease;
+  transition:
+    stroke 0.2s ease,
+    stroke-width 0.2s ease;
   pointer-events: stroke;
 }
 
@@ -243,5 +246,4 @@
   stroke-width: 6;
   stroke-dasharray: 12 8;
   animation: dash-right 1s linear infinite;
-  
 }

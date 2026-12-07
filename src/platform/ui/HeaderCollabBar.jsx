@@ -25,7 +25,6 @@ import { usePlatformI18n } from "../i18n/platformI18n";
 import AuthAndAccountModal from "./AuthAndAccountModal";
 import ChangesHistorySidesheet from "./ChangesHistorySidesheet";
 import GitHubSyncModal from "./GitHubSyncModal";
-import GraphExplorerModal from "./GraphExplorerModal";
 import { initialsOf } from "../utils/platformUiUtils";
 
 export default function HeaderCollabBar() {
@@ -37,7 +36,6 @@ export default function HeaderCollabBar() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const [ghModalOpen, setGhModalOpen] = useState(false);
-  const [graphModalOpen, setGraphModalOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
 
   if (!platform) return null;
@@ -56,6 +54,8 @@ export default function HeaderCollabBar() {
     setAuthModalOpen,
     aiPanelOpen,
     setAiPanelOpen,
+    canvasViewMode,
+    setCanvasViewMode,
   } = platform;
 
   const mcpHttpUrl = `${window.location.origin}/mcp`;
@@ -194,21 +194,37 @@ export default function HeaderCollabBar() {
         </div>
       )}
 
-      {/* Interactive Graph Explorer & Dynamic Search button */}
+      {/* ERD <-> Graph Workspace Segmented Switcher */}
       {activeDiagramId && (
         <Tooltip content={pt("graph.tooltip")}>
-          <Button
-            size="small"
-            type="tertiary"
-            aria-label={pt("graph.button")}
-            className="!rounded-md"
-            onClick={() => setGraphModalOpen(true)}
+          <div
+            className="ddb-segmented"
+            role="tablist"
+            aria-label={pt("graph.viewSwitcher")}
           >
-            <span className="inline-flex items-center gap-1">
-              <i className="fa-solid fa-diagram-project text-xs" />
+            <button
+              type="button"
+              role="tab"
+              aria-selected={canvasViewMode !== "graph"}
+              className="ddb-segmented-btn"
+              data-active={canvasViewMode !== "graph"}
+              onClick={() => setCanvasViewMode?.("erd")}
+            >
+              <i className="fa-solid fa-table-cells-large text-[11px]" />
+              <span className="ddb-hdr-full">{pt("graph.erdTab")}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={canvasViewMode === "graph"}
+              className="ddb-segmented-btn"
+              data-active={canvasViewMode === "graph"}
+              onClick={() => setCanvasViewMode?.("graph")}
+            >
+              <i className="fa-solid fa-diagram-project text-[11px]" />
               <span className="ddb-hdr-full">{pt("graph.button")}</span>
-            </span>
-          </Button>
+            </button>
+          </div>
         </Tooltip>
       )}
 
@@ -477,11 +493,6 @@ export default function HeaderCollabBar() {
           </div>
         </div>
       </Modal>
-
-      <GraphExplorerModal
-        visible={graphModalOpen}
-        onClose={() => setGraphModalOpen(false)}
-      />
     </div>
   );
 }

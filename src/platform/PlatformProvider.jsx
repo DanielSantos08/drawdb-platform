@@ -29,6 +29,8 @@ import SvgCollabOverlay from "./ui/SvgCollabOverlay";
 import CollabSharePanel from "./ui/CollabSharePanel";
 import ServerRevisionsPanel from "./ui/ServerRevisionsPanel";
 import AiAssistantSidePanel from "./ui/AiAssistantSidePanel";
+import CodeExportModal from "./ui/CodeExportModal";
+import GraphWorkspaceCanvas from "./ui/GraphWorkspaceCanvas";
 
 export function PlatformRootProvider({ children }) {
   const { i18n } = useTranslation();
@@ -63,6 +65,30 @@ export function PlatformRootProvider({ children }) {
     role: "owner",
   });
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [canvasViewMode, setCanvasViewMode] = useState("erd");
+  const [highlightedFieldRef, setHighlightedFieldRef] = useState(null);
+  const toggleHighlightedField = useCallback((ref) => {
+    setHighlightedFieldRef((prev) => {
+      if (
+        prev &&
+        ref &&
+        prev.tableId === ref.tableId &&
+        String(prev.fieldId) === String(ref.fieldId)
+      ) {
+        return null;
+      }
+      return ref || null;
+    });
+  }, []);
+  const [codeExportState, setCodeExportState] = useState({
+    visible: false,
+    title: "",
+    formatLabel: "",
+    dialectLabel: "",
+    filename: "",
+    code: "",
+    loading: false,
+  });
 
   const [connectionStatus, setConnectionStatus] = useState("idle");
   const [sessionId, setSessionId] = useState(null);
@@ -424,6 +450,78 @@ export function PlatformRootProvider({ children }) {
     [apiClient, activeDiagramId, activeWorkspaceIdRef],
   );
 
+  const openCodeExport = useCallback(
+    async ({
+      format,
+      title,
+      formatLabel,
+      dialect,
+      dialectLabel,
+      ext,
+      fallbackCode,
+    }) => {
+      const slug =
+        String(activeDiagramName || "schema")
+          .normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "schema";
+      const filename = `${slug}.${ext || format}`;
+
+      if (!activeDiagramId || !apiClient) {
+        setCodeExportState({
+          visible: true,
+          title: title || formatLabel || format.toUpperCase(),
+          formatLabel: formatLabel || format.toUpperCase(),
+          dialectLabel: dialectLabel || "",
+          filename,
+          code: fallbackCode || "",
+          loading: false,
+        });
+        return;
+      }
+
+      setCodeExportState({
+        visible: true,
+        title: title || formatLabel || format.toUpperCase(),
+        formatLabel: formatLabel || format.toUpperCase(),
+        dialectLabel: dialectLabel || "",
+        filename,
+        code: "",
+        loading: true,
+      });
+
+      try {
+        const res = await apiClient.exportDiagramFormat(
+          activeDiagramId,
+          format,
+          dialect,
+        );
+        setCodeExportState((prev) => ({
+          ...prev,
+          code: res?.output ?? fallbackCode ?? "",
+          loading: false,
+        }));
+      } catch (err) {
+        if (fallbackCode) {
+          setCodeExportState((prev) => ({
+            ...prev,
+            code: fallbackCode,
+            loading: false,
+          }));
+        } else {
+          Toast.error(err.message || "Export failed");
+          setCodeExportState((prev) => ({
+            ...prev,
+            loading: false,
+          }));
+        }
+      }
+    },
+    [activeDiagramId, activeDiagramName, apiClient],
+  );
+
   const extensionsValue = useMemo(
     () => ({
       cloudList,
@@ -431,9 +529,11 @@ export function PlatformRootProvider({ children }) {
       cloudSave,
       cloudDelete,
       importSqlWithAi,
+      openCodeExport,
       cloudCurrentUserId: authUser?.id || identity.clientId,
       "header-actions-start": <HeaderCollabBar />,
       "svg-overlay": <SvgCollabOverlay />,
+      "canvas-overlay": <GraphWorkspaceCanvas />,
       "share-modal-content": <CollabSharePanel />,
       "versions-panel": <ServerRevisionsPanel />,
       "right-panel": <AiAssistantSidePanel />,
@@ -444,6 +544,7 @@ export function PlatformRootProvider({ children }) {
       cloudSave,
       cloudDelete,
       importSqlWithAi,
+      openCodeExport,
       authUser?.id,
       identity.clientId,
     ],
@@ -465,6 +566,12 @@ export function PlatformRootProvider({ children }) {
       diagramAccess,
       aiPanelOpen,
       setAiPanelOpen,
+      canvasViewMode,
+      setCanvasViewMode,
+      highlightedFieldRef,
+      setHighlightedFieldRef,
+      toggleHighlightedField,
+      openCodeExport,
       connectionStatus,
       sessionId,
       participants,
@@ -492,6 +599,10 @@ export function PlatformRootProvider({ children }) {
       refreshSession,
       diagramAccess,
       aiPanelOpen,
+      canvasViewMode,
+      highlightedFieldRef,
+      toggleHighlightedField,
+      openCodeExport,
       connectionStatus,
       sessionId,
       participants,
@@ -510,6 +621,18 @@ export function PlatformRootProvider({ children }) {
       <ExtensionsContext.Provider value={extensionsValue}>
         <CollabContext.Provider value={collabValue}>
           {children}
+          <CodeExportModal
+            visible={codeExportState.visible}
+            onClose={() =>
+              setCodeExportState((prev) => ({ ...prev, visible: false }))
+            }
+            title={codeExportState.title}
+            formatLabel={codeExportState.formatLabel}
+            dialectLabel={codeExportState.dialectLabel}
+            filename={codeExportState.filename}
+            code={codeExportState.code}
+            loading={codeExportState.loading}
+          />
         </CollabContext.Provider>
       </ExtensionsContext.Provider>
     </PlatformInternalContext.Provider>

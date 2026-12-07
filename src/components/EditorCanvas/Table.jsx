@@ -45,6 +45,11 @@ import {
   getRelationshipFields,
 } from "../../utils/utils";
 import ResizeHandles from "./ResizeHandles";
+import { usePlatform } from "../../platform/context/PlatformInternalContext";
+import {
+  computePkFkCorrespondences,
+  getForeignKeyFieldKeySet,
+} from "../../platform/utils/pkFkTrace";
 
 const shadowInset = 12;
 
@@ -70,6 +75,19 @@ export default memo(function Table({
   const { t } = useTranslation();
   const { setSelectedElement, setBulkSelectedElements } =
     useContext(SelectActionsContext);
+  const { relationships } = useDiagram();
+  const platform = usePlatform();
+  const highlightedFieldRef = platform?.highlightedFieldRef;
+  const toggleHighlightedField = platform?.toggleHighlightedField;
+
+  const fkFieldKeys = useMemo(
+    () => getForeignKeyFieldKeySet(relationships),
+    [relationships],
+  );
+  const pkFkTrace = useMemo(
+    () => computePkFkCorrespondences(relationships, highlightedFieldRef),
+    [relationships, highlightedFieldRef],
+  );
 
   const borderColor = useMemo(
     () => (settings.mode === "light" ? "border-zinc-300" : "border-zinc-600"),
@@ -440,6 +458,28 @@ export default memo(function Table({
         className={`${
           index === visibleFields.length - 1 ? "" : "border-b border-gray-400"
         } group w-full overflow-hidden`}
+        style={
+          pkFkTrace.matchedColumnKeys.has(
+            `${tableData.id}::${String(fieldData.id)}`,
+          )
+            ? {
+                backgroundColor: "rgba(124, 58, 237, 0.18)",
+                boxShadow: "inset 3px 0 0 0 #7c3aed",
+              }
+            : undefined
+        }
+        onClick={(e) => {
+          const key = `${tableData.id}::${String(fieldData.id)}`;
+          if (fieldData.primary || fkFieldKeys.has(key)) {
+            e.stopPropagation();
+            toggleHighlightedField?.({
+              tableId: tableData.id,
+              fieldId: fieldData.id,
+              tableName: tableData.name,
+              fieldName: fieldData.name,
+            });
+          }
+        }}
         onPointerEnter={(e) => {
           if (!e.isPrimary) return;
 

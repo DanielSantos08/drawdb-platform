@@ -226,6 +226,59 @@ export default function ControlPanel({
   const navigate = useNavigateWithParams();
   const extensions = useExtensions();
 
+  const exportDialectSql = (overrideDb) => {
+    const targetDb = overrideDb || database;
+    if (targetDb === DB.GENERIC) return;
+    const dialectLabel = databases[targetDb]?.name || targetDb;
+    const localFallback = exportSQL({
+      tables,
+      references: relationships,
+      types,
+      database: targetDb,
+      enums,
+      views,
+      sqlHeader,
+    });
+    if (typeof extensions?.openCodeExport === "function") {
+      extensions.openCodeExport({
+        format: "sql",
+        title: `SQL DDL (${dialectLabel})`,
+        formatLabel: "SQL DDL",
+        dialect: targetDb,
+        dialectLabel,
+        ext: "sql",
+        fallbackCode: localFallback,
+      });
+      return;
+    }
+    openExportModal(MODAL.CODE);
+    setExportData((prev) => ({
+      ...prev,
+      data: localFallback,
+      extension: "sql",
+    }));
+  };
+
+  const exportOrmFormat = (format, label, ext) => {
+    if (typeof extensions?.openCodeExport === "function") {
+      extensions.openCodeExport({
+        format,
+        title: label,
+        formatLabel: label,
+        dialect: database,
+        dialectLabel: databases[database]?.name || database,
+        ext,
+      });
+    }
+  };
+
+  const ORM_EXPORT_OPTIONS = [
+    { id: "prisma", label: "Prisma Schema", ext: "prisma" },
+    { id: "drizzle", label: "Drizzle TypeScript", ext: "drizzle.ts" },
+    { id: "sqlalchemy", label: "SQLAlchemy 2.0", ext: "sqlalchemy.py" },
+    { id: "django", label: "Django Models", ext: "django.py" },
+  ];
+
   const swapDbmlSnapshot = (entry) => {
     const current = { tables, relationships, enums };
     applyDiagramPlan(diffDiagram(current, entry.data.snapshot), {
@@ -1599,22 +1652,7 @@ export default function ControlPanel({
           ],
         }),
         function: () => {
-          if (database === DB.GENERIC) return;
-          openExportModal(MODAL.CODE);
-          const src = exportSQL({
-            tables: tables,
-            references: relationships,
-            types: types,
-            database: database,
-            enums: enums,
-            views: views,
-            sqlHeader: sqlHeader,
-          });
-          setExportData((prev) => ({
-            ...prev,
-            data: src,
-            extension: "sql",
-          }));
+          exportDialectSql();
         },
       },
       export_as: {
@@ -1772,6 +1810,12 @@ export default function ControlPanel({
               }));
             },
           },
+          { divider: true },
+          ...ORM_EXPORT_OPTIONS.map((orm) => ({
+            name: orm.label,
+            label: "ORM",
+            function: () => exportOrmFormat(orm.id, orm.label, orm.ext),
+          })),
         ],
         function: () => {},
       },
@@ -2403,6 +2447,99 @@ export default function ControlPanel({
               <IconSaveStroked size="extra-large" />
             </button>
           </Tooltip>
+          <Divider layout="vertical" margin="8px" />
+          <Dropdown
+            trigger="click"
+            position={isRtl(i18n.language) ? "topLeft" : "topRight"}
+            render={
+              <Dropdown.Menu style={{ minWidth: 210 }}>
+                <Dropdown.Title>{t("export_as")}</Dropdown.Title>
+                {database !== DB.GENERIC && (
+                  <Dropdown.Item onClick={() => exportDialectSql()}>
+                    <span className="flex items-center justify-between w-full gap-2">
+                      <span className="flex items-center gap-2">
+                        <i className="fa-solid fa-database text-xs opacity-75" />
+                        <span>SQL DDL</span>
+                      </span>
+                      <Tag size="small" color="blue">
+                        {databases[database]?.name || database}
+                      </Tag>
+                    </span>
+                  </Dropdown.Item>
+                )}
+                <Dropdown
+                  trigger="hover"
+                  position={isRtl(i18n.language) ? "leftTop" : "rightTop"}
+                  render={
+                    <Dropdown.Menu style={{ minWidth: 185 }}>
+                      {ORM_EXPORT_OPTIONS.map((orm) => (
+                        <Dropdown.Item
+                          key={orm.id}
+                          onClick={() =>
+                            exportOrmFormat(orm.id, orm.label, orm.ext)
+                          }
+                        >
+                          <span className="flex items-center justify-between w-full gap-2">
+                            <span>{orm.label}</span>
+                            <span className="text-[11px] opacity-60 font-mono">
+                              .{orm.ext}
+                            </span>
+                          </span>
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  }
+                >
+                  <Dropdown.Item>
+                    <span className="flex items-center justify-between w-full gap-2">
+                      <span className="flex items-center gap-2">
+                        <i className="fa-solid fa-cubes text-xs opacity-75" />
+                        <span>ORM</span>
+                      </span>
+                      {isRtl(i18n.language) ? (
+                        <IconChevronLeft />
+                      ) : (
+                        <IconChevronRight />
+                      )}
+                    </span>
+                  </Dropdown.Item>
+                </Dropdown>
+                <Dropdown.Divider />
+                {["DBML", "Mermaid", "JSON", "Markdown"].map((fmtName) => {
+                  const found = menu.file.export_as.children.find(
+                    (c) => c.name === fmtName,
+                  );
+                  if (!found) return null;
+                  return (
+                    <Dropdown.Item key={fmtName} onClick={found.function}>
+                      {fmtName}
+                    </Dropdown.Item>
+                  );
+                })}
+                <Dropdown.Divider />
+                {["PNG", "JPEG", "SVG", "PDF"].map((imgName) => {
+                  const found = menu.file.export_as.children.find(
+                    (c) => c.name === imgName,
+                  );
+                  if (!found) return null;
+                  return (
+                    <Dropdown.Item key={imgName} onClick={found.function}>
+                      {imgName}
+                    </Dropdown.Item>
+                  );
+                })}
+              </Dropdown.Menu>
+            }
+          >
+            <Tooltip content={t("export_as")} position="bottom">
+              <button
+                className="py-1 px-2 hover-2 rounded-sm text-lg -mt-0.5 flex items-center"
+                aria-label={t("export_as")}
+              >
+                <i className="fa-solid fa-file-export" />
+              </button>
+            </Tooltip>
+          </Dropdown>
           <Divider layout="vertical" margin="8px" />
           <Tooltip content={t("versions")} position="bottom">
             <button

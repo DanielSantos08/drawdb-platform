@@ -1,0 +1,171 @@
+/* ==========================================================================
+ * drawDB Platform — Unified Design System Tokens & Premium Surfaces
+ * 100% Semi Design CSS Variables (Light & Dark native, zero dark: Tailwind)
+ * ========================================================================== */
+
+.ddb-glass-surface {
+  background-color: var(--semi-color-bg-2);
+  border: 1px solid var(--semi-color-border);
+  box-shadow:
+    0 8px 28px -6px rgba(15, 23, 42, 0.16),
+    0 2px 8px -2px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.ddb-floating-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background-color: var(--semi-color-bg-2);
+  border: 1px solid var(--semi-color-border);
+  box-shadow:
+    0 6px 20px -4px rgba(15, 23, 42, 0.14),
+    0 2px 6px -1px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Segmented Control (ERD | Graph, Compact | Table Cards) */
+.ddb-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 9px;
+  background-color: var(--semi-color-fill-1);
+  border: 1px solid var(--semi-color-border);
+  gap: 2px;
+}
+
+.ddb-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--semi-color-text-1);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition:
+    background-color 140ms cubic-bezier(0.2, 0, 0, 1),
+    color 140ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 140ms cubic-bezier(0.2, 0, 0, 1);
+  white-space: nowrap;
+}
+
+.ddb-segmented-btn:hover {
+  color: var(--semi-color-text-0);
+  background-color: var(--semi-color-fill-0);
+}
+
+.ddb-segmented-btn[data-active="true"] {
+  background-color: var(--semi-color-bg-0);
+  color: var(--semi-color-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.ddb-segmented-btn:focus-visible,
+.ddb-icon-btn:focus-visible {
+  outline: 2px solid var(--semi-color-primary);
+  outline-offset: 2px;
+}
+
+/* Subtle Icon Action Button inside floating bars */
+.ddb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--semi-color-text-1);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ddb-icon-btn:hover:not(:disabled) {
+  background-color: var(--semi-color-fill-1);
+  color: var(--semi-color-text-0);
+}
+
+.ddb-icon-btn[data-active="true"] {
+  background-color: var(--semi-color-primary-light-default);
+  color: var(--semi-color-primary);
+  border-color: var(--semi-color-primary-light-active);
+}
+
+.ddb-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Graph Workspace Dot-Grid Canvas Background */
+.ddb-graph-canvas-bg {
+  background-color: var(--semi-color-bg-0);
+  background-image: radial-gradient(
+    var(--semi-color-border) 1.25px,
+    transparent 1.25px
+  );
+  background-size: 22px 22px;
+}
+
+/* Premium Code Preview Surface */
+.ddb-code-surface {
+  background-color: var(--semi-color-fill-0);
+  color: var(--semi-color-text-0);
+  border: 1px solid var(--semi-color-border);
+  border-radius: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  tab-size: 2;
+}
+
+.ddb-kbd-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: var(--semi-color-fill-1);
+  color: var(--semi-color-text-1);
+  border: 1px solid var(--semi-color-border);
+}
+
+/* Graph Inspector Slide-over Card */
+.ddb-graph-inspector {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  bottom: 16px;
+  width: 344px;
+  max-width: calc(100% - 32px);
+  z-index: 25;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ddb-metric-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--semi-color-fill-0);
+  border: 1px solid var(--semi-color-border);
+}
