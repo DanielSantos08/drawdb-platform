@@ -285,6 +285,20 @@ export default function GraphWorkspaceCanvas() {
     }
   }, [canvasViewMode, loadTopology, tables?.length]);
 
+  // Keyboard accessibility: Escape clears isolation, PK/FK trace, and selection
+  useEffect(() => {
+    if (canvasViewMode !== "graph") return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setIsolation(null);
+        setSelectedNodeId(null);
+        setHighlightedFieldRef?.(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canvasViewMode, setHighlightedFieldRef]);
+
   // Recompute positions when topology, layoutMode, or nodeRenderMode changes
   useEffect(() => {
     if (!topology?.nodes) return;
@@ -1491,9 +1505,10 @@ export default function GraphWorkspaceCanvas() {
                       </div>
                       <div className="flex flex-col gap-1">
                         {searchResult.matches.slice(0, 12).map((m) => (
-                          <div
+                          <button
                             key={`${m.kind}-${m.id}`}
-                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer"
+                            type="button"
+                            className="w-full text-left flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer"
                             style={{
                               backgroundColor: "var(--semi-color-fill-0)",
                               border: "1px solid var(--semi-color-border)",
@@ -1511,7 +1526,7 @@ export default function GraphWorkspaceCanvas() {
                             <Tag size="small" color="blue">
                               {m.kind}
                             </Tag>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </div>

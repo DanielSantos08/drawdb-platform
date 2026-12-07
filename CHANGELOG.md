@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unified Platform Design System (`platformDesignSystem.css`)**:
   - Consistent glass surfaces, segmented controls, code preview containers, and WCAG-accessible focus states across Light & Dark themes.
 
+### Security & Hardening
+
+- **Anti-CSWSH WebSocket Origin Guard**: validates `Origin` header on `/ws` upgrade handshakes against `Host` and `CORS_ALLOWED_ORIGINS`, blocking Cross-Site WebSocket Hijacking with HTTP `403`.
+- **WebSocket Per-Socket Rate Limiter & Auth Guard**: enforces sliding-window message/join rate limits and prevents unauthenticated diagram auto-creation when `AUTH_REQUIRED=true`.
+- **Outbound SSRF Protection (`assertSafeOutboundUrl`)**: blocks cloud metadata IPs (`169.254.169.254`, `metadata.google.internal`), non-HTTP protocols, and embedded credentials on LLM and GitHub API URLs while preserving local Ollama support.
+- **SQLite WAL Hardening**: added `SAVEPOINT` support for nested `runInTransaction` calls, tuning PRAGMAs (`temp_store=MEMORY`, `cache_size`, `wal_autocheckpoint`), and bounded AI chat retention (300 messages/diagram with chronological recent-window query fix).
+- **Frontend Performance & A11y**: added `React.lazy` route code-splitting in `App.jsx`, keyboard `Escape` shortcut in Graph Workspace, and accessible button semantics.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
