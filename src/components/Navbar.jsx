@@ -47,41 +47,13 @@ export default function Navbar() {
           </div>
           <div className="md:hidden block space-x-3 ms-12">
             <a
-              title="Jump to Github"
+              title="GitHub Repository"
               className="px-2 py-2 hover:opacity-60 transition-all duration-300 rounded-full text-2xl"
               href={socials.github}
               target="_blank"
               rel="noreferrer"
             >
               <i className="opacity-70 bi bi-github" />
-            </a>
-            <a
-              title="Follow us on X"
-              className="px-2 py-2 hover:opacity-60 transition-all duration-300 rounded-full text-2xl"
-              href={socials.twitter}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <i className="opacity-70 bi bi-twitter-x" />
-            </a>
-            <a
-              title="Join the community on Discord"
-              className="px-2 py-2 hover:opacity-60 transition-all duration-300 rounded-full text-2xl"
-              href={socials.discord}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <i className="opacity-70 bi bi-discord" />
-            </a>
-            <a
-              title="Sponsor on GitHub"
-              className="p-1 px-1.5 relative flex-inline items-center justify-center hover:opacity-60 bg-white transition-all duration-300 rounded-full text-xl"
-              href={socials.sponsor}
-              target="_blank"
-              rel="noreferrer"
-            >
-               <i className="fa-solid fa-heart text-rose-300" />
-               <i className="absolute top-1.5 left-1.5 fa-regular fa-heart text-rose-400" />
             </a>
           </div>
         </div>
@@ -134,12 +106,14 @@ export default function Navbar() {
           Docs
         </Link>
         <hr />
-        <Link
-          to={socials.sponsor}
+        <a
+          href={socials.github}
+          target="_blank"
+          rel="noreferrer"
           className="hover:bg-zinc-100 block p-3 text-base font-semibold"
         >
-          Sponsor
-        </Link>
+          GitHub
+        </a>
       </SideSheet>
     </>
   );

@@ -3,7 +3,6 @@ import { Suspense, lazy, useLayoutEffect } from "react";
 import { Spin } from "@douyinfe/semi-ui";
 import SettingsContextProvider from "./context/SettingsContext";
 import NotFound from "./pages/NotFound";
-import MigrationBanner, { isLegacyHost } from "./components/MigrationBanner";
 import { PlatformSessionProvider } from "./platform/session/PlatformSessionContext";
 import {
   RequireAuthRoute,
@@ -11,7 +10,7 @@ import {
 } from "./platform/routes/RouteGuards";
 
 const Editor = lazy(() => import("./pages/Editor"));
-const BugReport = lazy(() => import("./pages/BugReport"));
+const DocsPage = lazy(() => import("./platform/pages/DocsPage"));
 const Templates = lazy(() => import("./pages/Templates"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const AuthPortalPage = lazy(() => import("./platform/pages/AuthPortalPage"));
@@ -67,8 +66,10 @@ export default function App() {
             </RequireAuthRoute>
           }
         />
+        <Route path="/docs" element={<DocsPage />} />
+        <Route path="/docs/:topicId" element={<DocsPage />} />
+        <Route path="/docs/:topicId/:subtopicId" element={<DocsPage />} />
         <Route path="/welcome" element={<LandingPage />} />
-        <Route path="/bug-report" element={<BugReport />} />
         <Route path="/templates" element={<Templates />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
@@ -80,14 +81,7 @@ export default function App() {
       <SettingsContextProvider>
         <PlatformSessionProvider>
           <RestoreScroll />
-          {isLegacyHost() ? (
-            <div className="h-full flex flex-col">
-              <MigrationBanner />
-              <div className="flex-1 min-h-0">{routes}</div>
-            </div>
-          ) : (
-            routes
-          )}
+          {routes}
         </PlatformSessionProvider>
       </SettingsContextProvider>
     </BrowserRouter>

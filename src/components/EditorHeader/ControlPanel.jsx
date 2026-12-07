@@ -155,6 +155,7 @@ export default function ControlPanel({
   const [sidesheet, setSidesheet] = useState(SIDESHEET.NONE);
   const [showEditName, setShowEditName] = useState(false);
   const [showAutoConnectModal, setShowAutoConnectModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState(null);
   const [importDb, setImportDb] = useState("");
@@ -2279,17 +2280,14 @@ export default function ControlPanel({
     },
     help: {
       docs: {
-        function: () => window.open(`${socials.docs}`, "_blank"),
+        function: () => window.open(socials.docs, "_blank"),
         shortcut: "Ctrl+H",
       },
       shortcuts: {
-        function: () => window.open(`${socials.docs}/shortcuts`, "_blank"),
-      },
-      ask_on_discord: {
-        function: () => window.open(socials.discord, "_blank"),
+        function: () => setShowShortcutsModal(true),
       },
       report_bug: {
-        function: () => window.open("/bug-report", "_blank"),
+        function: () => window.open(socials.issues, "_blank"),
       },
     },
   };
@@ -2381,6 +2379,70 @@ export default function ControlPanel({
         open={modal === MODAL.CONFIG_CUSTOM_TYPES}
         onClose={() => setModal(MODAL.NONE)}
       />
+      <SemiModal
+        title={t("shortcuts")}
+        visible={showShortcutsModal}
+        onCancel={() => setShowShortcutsModal(false)}
+        footer={
+          <div className="flex items-center justify-between w-full">
+            <Button
+              type="tertiary"
+              onClick={() => {
+                setShowShortcutsModal(false);
+                window.open(`${socials.docs}/shortcuts`, "_blank");
+              }}
+            >
+              {t("docs")}
+            </Button>
+            <Button
+              theme="solid"
+              type="primary"
+              onClick={() => setShowShortcutsModal(false)}
+            >
+              {t("close")}
+            </Button>
+          </div>
+        }
+        width={520}
+      >
+        <div className="space-y-1.5 text-xs max-h-[60vh] overflow-y-auto">
+          {[
+            ["Ctrl + S", t("save")],
+            ["Ctrl + Shift + S", t("save_as")],
+            ["Ctrl + Z / Ctrl + Y", `${t("undo")} / ${t("redo")}`],
+            ["Ctrl + I", t("import_diagram")],
+            ["Ctrl + O", t("open")],
+            ["Ctrl + C / V / X", `${t("copy")} / ${t("paste")} / ${t("cut")}`],
+            ["Ctrl + D", t("duplicate")],
+            ["Delete / Backspace", t("delete")],
+            ["Ctrl + Alt + W", t("fit_window_reset")],
+            ["Enter", t("reset_view")],
+            ["Ctrl + ↑ / ↓", `${t("zoom_in")} / ${t("zoom_out")}`],
+            ["Ctrl + Shift + G", t("show_grid")],
+            ["Alt + E", "DBML Editor"],
+            ["Ctrl + Alt + C", t("copy_as_image")],
+            ["Ctrl + H", t("docs")],
+            ["Esc", "Clear Graph isolation / PK-FK trace"],
+          ].map(([keys, label]) => (
+            <div
+              key={keys}
+              className="flex items-center justify-between py-1.5 px-2 rounded"
+              style={{ borderBottom: "1px solid var(--semi-color-border)" }}
+            >
+              <span>{label}</span>
+              <span
+                className="font-mono font-semibold px-2 py-0.5 rounded"
+                style={{
+                  backgroundColor: "var(--semi-color-fill-1)",
+                  border: "1px solid var(--semi-color-border)",
+                }}
+              >
+                {keys}
+              </span>
+            </div>
+          ))}
+        </div>
+      </SemiModal>
       <SemiModal
         title={t("auto_connect_fk_modal_title")}
         centered

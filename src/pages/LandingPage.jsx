@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import SimpleCanvas from "../components/SimpleCanvas";
 import Navbar from "../components/Navbar";
@@ -9,37 +9,18 @@ import sqlite_icon from "../assets/sqlite.png";
 import mariadb_icon from "../assets/mariadb.png";
 import oraclesql_icon from "../assets/oraclesql.png";
 import sql_server_icon from "../assets/sql-server.png";
-import discord from "../assets/discord.png";
 import github from "../assets/github.png";
 import screenshot from "../assets/screenshot.png";
 import FadeIn from "../animations/FadeIn";
-import axios from "axios";
 import { languages } from "../i18n/i18n";
 import { Tweet } from "react-tweet";
 import { socials } from "../data/socials";
 
-function shortenNumber(number) {
-  if (number < 1000) return number;
-
-  if (number >= 1000 && number < 1_000_000)
-    return `${(number / 1000).toFixed(1)}k`;
-}
-
 export default function LandingPage() {
-  const [stats, setStats] = useState({ stars: 18000, forks: 1200 });
-
   useEffect(() => {
-    const fetchStats = async () => {
-      await axios
-        .get("https://api.github-star-counter.workers.dev/user/drawdb-io")
-        .then((res) => setStats(res.data));
-    };
-
     document.body.setAttribute("theme-mode", "light");
     document.title =
-      "drawDB | Online database diagram editor and SQL generator";
-
-    fetchStats();
+      "drawDB Platform | Collaborative Database Modeling & Schema Intelligence";
   }, []);
 
   return (
@@ -113,23 +94,23 @@ export default function LandingPage() {
           <div className="flex justify-center items-center gap-28 md:block">
             <div className="text-center mb-4">
               <div className="text-5xl md:text-3xl font-bold text-sky-800">
-                {shortenNumber(stats.stars)}
+                6
               </div>
               <div className="ms-1 mt-1 font-medium tracking-wide">
-                GitHub stars
+                SQL Dialects
               </div>
             </div>
             <div className="text-center mb-4">
               <div className="text-5xl md:text-3xl font-bold text-sky-800">
-                {shortenNumber(stats.forks)}
+                50
               </div>
               <div className="ms-1 mt-1 font-medium tracking-wide">
-                GitHub forks
+                MCP Tools
               </div>
             </div>
             <div className="text-center mb-4">
               <div className="text-5xl md:text-3xl font-bold text-sky-800">
-                {shortenNumber(languages.length)}
+                {languages.length}
               </div>
               <div className="ms-1 mt-1 font-medium tracking-wide">
                 Languages
@@ -222,11 +203,11 @@ export default function LandingPage() {
       </svg>
       <div className="bg-zinc-100 py-8 px-32 md:px-8">
         <div className="mt-4 mb-2 text-2xl font-bold text-center">
-          Reach out to us
+          Open-Source & Self-Hosted
         </div>
         <div className="text-lg text-center mb-4">
-          We love hearing from you. Join our community on Discord, GitHub, and
-          X.
+          Explore the full documentation, inspect the source code, or open an
+          issue on GitHub.
         </div>
         <div className="px-36 text-center md:px-8">
           <div className="md:block md:space-y-3 flex gap-3 justify-center">
@@ -236,65 +217,38 @@ export default function LandingPage() {
               target="_blank"
               rel="noreferrer"
             >
-              <div className="bg-zinc-800 hover:opacity-90 transition-all duration-300 flex items-center gap-4 px-14 py-4 rounded-lg">
+              <div className="bg-zinc-800 hover:opacity-90 transition-all duration-300 flex items-center gap-4 px-10 py-4 rounded-lg">
                 <img src={github} className="h-8" />
                 <div className="text-lg text-white font-bold">
-                  See the source
+                  GitHub Repository
                 </div>
               </div>
             </a>
+            <Link className="inline-block" to={socials.docs}>
+              <div className="bg-sky-900 hover:opacity-90 transition-all duration-300 flex items-center gap-4 px-10 py-4 rounded-lg text-white">
+                <i className="fa-solid fa-book-open text-2xl" />
+                <div className="text-lg font-bold">Documentation</div>
+              </div>
+            </Link>
             <a
               className="inline-block"
-              href={socials.discord}
+              href={socials.issues}
               target="_blank"
               rel="noreferrer"
             >
-              <div className="bg-[#5865f2] hover:opacity-90 transition-all duration-300 flex items-center gap-4 px-8 py-4 rounded-lg">
-                <img src={discord} className="h-8" />
-                <div className="text-lg text-white font-bold">
-                  Join us on Discord
-                </div>
-              </div>
-            </a>
-            <a
-              className="inline-block"
-              href={socials.twitter}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <div className="text-white bg-zinc-800 hover:opacity-90 transition-all duration-300 flex items-center gap-4 px-12 py-4 rounded-lg">
-                <i className="text-2xl bi bi-twitter-x" />
-                <div className="text-lg  font-bold">Follow us on X</div>
-              </div>
-            </a>
-          </div>
-          <div className="px-30 md:px-8 text-center mt-4">
-            <a
-              className="w-full"
-              href={socials.sponsor}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <div className="bg-white border-2 border-rose-400 hover:opacity-90 transition-all duration-300 flex items-center justify-center gap-4 px-12 py-3 rounded-full">
-                <div className="relative text-2xl mt-1">
-                  <i className="fa-solid fa-heart text-rose-300" />
-                  <i className="absolute top-0.5 left-0 fa-regular fa-heart text-rose-400" />
-                </div>
-                <div className="text-xl font-semibold">Support us</div>
+              <div className="bg-white border border-zinc-300 hover:bg-zinc-50 transition-all duration-300 flex items-center gap-4 px-10 py-4 rounded-lg text-zinc-800">
+                <i className="fa-solid fa-bug text-2xl" />
+                <div className="text-lg font-bold">Report an Issue</div>
               </div>
             </a>
           </div>
         </div>
       </div>
 
-      <div className="bg-red-700 py-1 text-center text-white text-xs font-semibold px-3">
-        Attention! The diagrams are saved in your browser. Before clearing the
-        browser make sure to back up your data.
-      </div>
       <hr className="border-zinc-300" />
       <div className="text-center text-sm py-3">
-        &copy; {new Date().getFullYear()} <strong>drawDB</strong> - All rights
-        reserved.
+        &copy; {new Date().getFullYear()} <strong>drawDB Platform</strong> —
+        Self-hosted open-source database modeling.
       </div>
     </div>
   );
