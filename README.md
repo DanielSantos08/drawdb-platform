@@ -25,7 +25,7 @@
 <br />
 
 <div align="center">
-  <img width="940" alt="drawDB Platform Real-Time Collaborative ERD Editor" src="./docs/screenshots/03-editor-workspace.png" />
+  <img width="940" alt="Embedded AI Architect and Native Views Tab" src="./docs/screenshots/06-ai-assistant.png" />
 </div>
 
 ---
@@ -180,7 +180,7 @@ Manage personal and team diagrams with `Ctrl+K` instant search, SQL dialect filt
 Bilingual (`EN` / `PT-BR`) interactive documentation built right into the platform with a 3-column layout (full topic/subtopic tree sidebar, detailed guides with zoomable real screenshots and copyable SQL/ORM/MCP snippets, and per-page table of contents), instant full-text search, and a native Keyboard Shortcuts modal in the editor.
 
 <div align="center">
-  <img width="900" alt="Built-In Multi-Page Documentation Portal" src="./docs/screenshots/11-docs-portal.png" />
+  <img width="900" alt="Built-In Multi-Page Documentation Portal" src="./docs/screenshots/11-docs-portal.jpg" />
 </div>
 
 ### 10. Self-Hosted Authentication & Invite Portal (`/login`, `/invite/:token`)
