@@ -5,6 +5,24 @@ All notable changes to **drawDB Platform** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+
+- **Full-Canvas Interactive Graph Workspace (`GraphWorkspaceCanvas`)**:
+  - Replaces the old modal with a full-viewport Graph Workspace rendered in the exact same canvas container as the ERD, with an instant **Diagram | Graph** segmented switcher in the header.
+  - Supports smooth **node drag & drop**, pan & zoom, **Fit to View**, 4 automatic layouts (**Radial Hubs**, **Hierarchical DAG**, **Circular**, **Grid**), visual **clustering/grouping** (**Subject Areas**, **Schema**, **Role**, **Connected Component**), and **Subgraph Isolation** (**1-hop**, **2-hop**, **Component**) with one-click exit.
+  - **Table-Cards Graph Mode**: switch between compact degree-weighted graph nodes and full interactive table cards directly inside the graph view.
+  - **Graph-Exclusive Export Menu**: export **GraphML 1.0**, **GraphQL SDL**, **ISO SQL:2023 SQL/PGQ**, and **Graph SVG** directly from the Graph Workspace bar.
+- **Bidirectional PK/FK Correspondence Highlighting**:
+  - Clicking any PK or FK column in either the **ERD Canvas** or **Graph Table-Cards Mode** highlights all matching PK/FK columns across related tables (including composite foreign keys) and lights up connecting relationship edges.
+- **Unified Toolbar Export Menu & Premium Code Export Modal**:
+  - Dedicated **Export** button in the floating editor toolbar next to Save, Versions, and Theme: dialect-native **SQL DDL** (`SqlDialectRegistry`), hover/click expandable **ORM submenu** (**Prisma**, **Drizzle TS**, **SQLAlchemy 2.0**, **Django**), DBML, Mermaid, JSON, Markdown, and Image exports.
+- **Bidirectional ORM Importers (Prisma, Drizzle, SQLAlchemy, Django)**:
+  - Import schemas directly from ORM code via **New Diagram Wizard Step 2** (with automatic database provider detection and 1-click dialect alignment), REST `POST /api/v1/diagrams/:id/import`, embedded AI Architect, and MCP `import_schema`.
+- **Unified Platform Design System (`platformDesignSystem.css`)**:
+  - Consistent glass surfaces, segmented controls, code preview containers, and WCAG-accessible focus states across Light & Dark themes.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
