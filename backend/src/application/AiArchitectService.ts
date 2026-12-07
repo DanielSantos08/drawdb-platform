@@ -679,11 +679,24 @@ const SCHEMA_WRITE_TOOLS: LlmToolDefinition[] = [
   },
   {
     name: "import_schema",
-    description: "Import a full SQL DDL, DBML, or drawDB JSON block into the diagram.",
+    description:
+      "Import a full SQL DDL, DBML, drawDB JSON, GraphML XML, or ORM schema (Prisma, Drizzle, SQLAlchemy, Django) into the diagram.",
     parameters: {
       type: "object",
       properties: {
-        format: { type: "string", enum: ["sql", "dbml", "json"] },
+        format: {
+          type: "string",
+          enum: [
+            "sql",
+            "dbml",
+            "json",
+            "graphml",
+            "prisma",
+            "drizzle",
+            "sqlalchemy",
+            "django",
+          ],
+        },
         sourceCode: { type: "string" },
         mode: { type: "string", enum: ["replace", "merge"] },
       },
@@ -1626,10 +1639,21 @@ export class AiArchitectService {
           return ok("Updated SQL header");
         }
         case "import_schema": {
-          const fmt =
-            args.format === "dbml" || args.format === "json"
+          const validImports = new Set([
+            "sql",
+            "dbml",
+            "json",
+            "graphml",
+            "prisma",
+            "drizzle",
+            "sqlalchemy",
+            "django",
+          ]);
+          const fmt = (
+            typeof args.format === "string" && validImports.has(args.format)
               ? args.format
-              : "sql";
+              : "sql"
+          ) as Parameters<SchemaMutationService["importSchema"]>[0]["format"];
           const res = this.schemaMutationService.importSchema({
             diagramId,
             format: fmt,

@@ -529,7 +529,16 @@ export function createApiRouter(deps: {
     );
     const body = z
       .object({
-        format: z.enum(["sql", "dbml", "json", "graphml"]),
+        format: z.enum([
+          "sql",
+          "dbml",
+          "json",
+          "graphml",
+          "prisma",
+          "drizzle",
+          "sqlalchemy",
+          "django",
+        ]),
         sourceCode: z.string().min(1),
         dialect: DatabaseDialectSchema.optional(),
         mode: z.enum(["replace", "merge"]).default("replace"),

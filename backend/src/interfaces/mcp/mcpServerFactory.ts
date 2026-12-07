@@ -403,11 +403,20 @@ export function createDrawDbMcpServer(
     "import_schema",
     {
       description:
-        "Import raw SQL DDL, DBML markup, lossless drawDB JSON, or GraphML XML into a diagram (replacing or merging), automatically computing a clean layout and broadcasting live to connected browsers.",
+        "Import raw SQL DDL, DBML markup, lossless drawDB JSON, GraphML XML, or ORM schema code (Prisma, Drizzle, SQLAlchemy, Django) into a diagram (replacing or merging), automatically computing a clean layout and broadcasting live to connected browsers.",
       inputSchema: {
         diagramId: z.string().describe("Target diagram ID"),
         format: z
-          .enum(["sql", "dbml", "json", "graphml"])
+          .enum([
+            "sql",
+            "dbml",
+            "json",
+            "graphml",
+            "prisma",
+            "drizzle",
+            "sqlalchemy",
+            "django",
+          ])
           .describe("Input source language"),
         sourceCode: z
           .string()

@@ -197,6 +197,43 @@ describe("Graph Engine, ORM Codecs, Dialect Capabilities & 50-Tool MCP E2E", () 
           arguments: { diagramId, fromRevision: 1 },
         });
         assert.equal(diffCall.isError, undefined);
+
+        // 6. Test bidirectional ORM import via REST API (Prisma -> Diagram)
+        const ormImportRes = await fetch(
+          `${baseUrl}/api/v1/diagrams/${diagramId}/import`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              format: "prisma",
+              dialect: "postgresql",
+              sourceCode: `
+                model Account {
+                  id Int @id @default(autoincrement())
+                  email String @unique
+                  @@map("accounts")
+                }
+                model Invoice {
+                  id Int @id @default(autoincrement())
+                  account_id Int
+                  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade)
+                  @@map("invoices")
+                }
+              `,
+            }),
+          },
+        );
+        assert.equal(ormImportRes.status, 200);
+        const ormPayload = (await ormImportRes.json()) as {
+          tables?: unknown[];
+          references?: unknown[];
+          relationships?: unknown[];
+        };
+        assert.equal((ormPayload.tables ?? []).length, 2);
+        assert.equal(
+          (ormPayload.references ?? ormPayload.relationships ?? []).length,
+          1,
+        );
       } finally {
         await mcpClient.close();
       }

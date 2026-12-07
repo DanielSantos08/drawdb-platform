@@ -139,4 +139,86 @@ describe("Pluggable ORM Codecs (Prisma, Drizzle, SQLAlchemy, Django) & Migration
       /ALTER TABLE "sessions" ADD CONSTRAINT "fk_sessions_user" FOREIGN KEY \("user_id"\) REFERENCES "users" \("id"\) ON DELETE CASCADE;/,
     );
   });
+
+  it("imports schemas from Prisma, Drizzle TS, SQLAlchemy 2.0, and Django Models with FKs", () => {
+    const prismaDoc = defaultOrmCodecRegistry.importOrm(
+      "prisma",
+      `
+      enum Role {
+        ADMIN
+        MEMBER
+      }
+      model User {
+        id Int @id @default(autoincrement())
+        email String @unique
+        role Role
+        @@map("users")
+      }
+      model Post {
+        id Int @id @default(autoincrement())
+        author_id Int
+        author User @relation(fields: [author_id], references: [id], onDelete: Cascade)
+        @@map("posts")
+      }
+      `,
+      "postgresql",
+    );
+    assert.equal(prismaDoc.tables.length, 2);
+    assert.equal(prismaDoc.enums.length, 1);
+    assert.equal(prismaDoc.references.length, 1);
+    assert.equal(prismaDoc.references[0]!.deleteConstraint, "Cascade");
+
+    const drizzleDoc = defaultOrmCodecRegistry.importOrm(
+      "drizzle",
+      `
+      export const users = pgTable("users", {
+        id: serial("id").primaryKey(),
+        email: varchar("email").notNull().unique(),
+      });
+      export const orders = pgTable("orders", {
+        id: serial("id").primaryKey(),
+        userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+      });
+      `,
+      "postgresql",
+    );
+    assert.equal(drizzleDoc.tables.length, 2);
+    assert.equal(drizzleDoc.references.length, 1);
+
+    const saDoc = defaultOrmCodecRegistry.importOrm(
+      "sqlalchemy",
+      `
+      class User(Base):
+        __tablename__ = "users"
+        id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+
+      class Order(Base):
+        __tablename__ = "orders"
+        id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+      `,
+      "postgresql",
+    );
+    assert.equal(saDoc.tables.length, 2);
+    assert.equal(saDoc.references.length, 1);
+
+    const djangoDoc = defaultOrmCodecRegistry.importOrm(
+      "django",
+      `
+      class User(models.Model):
+        email = models.EmailField(unique=True)
+        class Meta:
+          db_table = "users"
+
+      class Order(models.Model):
+        user = models.ForeignKey(User, on_delete=models.CASCADE)
+        class Meta:
+          db_table = "orders"
+      `,
+      "postgresql",
+    );
+    assert.equal(djangoDoc.tables.length, 2);
+    assert.equal(djangoDoc.references.length, 1);
+  });
 });

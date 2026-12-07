@@ -1,7 +1,12 @@
+import type {
+  DatabaseDialect,
+  DiagramDocument,
+} from "../../domain/entities/diagram.js";
 import { DjangoOrmCodec } from "./DjangoOrmCodec.js";
 import { DrizzleOrmCodec } from "./DrizzleOrmCodec.js";
 import { PrismaOrmCodec } from "./PrismaOrmCodec.js";
 import { SqlAlchemyOrmCodec } from "./SqlAlchemyOrmCodec.js";
+import { importOrmSchema } from "./ormImporters.js";
 import type { IOrmCodec, OrmFormat } from "./types.js";
 
 export class OrmCodecRegistry {
@@ -37,6 +42,14 @@ export class OrmCodecRegistry {
 
   listFormats(): OrmFormat[] {
     return Array.from(this.codecs.keys());
+  }
+
+  importOrm(
+    format: OrmFormat,
+    sourceCode: string,
+    dialect: DatabaseDialect,
+  ): DiagramDocument {
+    return importOrmSchema(format, sourceCode, dialect);
   }
 }
 

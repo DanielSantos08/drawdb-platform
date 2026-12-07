@@ -1190,7 +1190,7 @@ export class SchemaMutationService {
 
   importSchema(params: {
     diagramId: string;
-    format: "sql" | "dbml" | "json" | "graphml";
+    format: "sql" | "dbml" | "json" | "graphml" | OrmFormat;
     sourceCode: string;
     dialect?: DatabaseDialect;
     mode?: "replace" | "merge";
@@ -1208,9 +1208,15 @@ export class SchemaMutationService {
             ? parseDrawDbJsonDocument(params.sourceCode, targetDialect)
             : params.format === "graphml"
               ? defaultGraphMlCodec.importGraphMl(params.sourceCode, targetDialect)
-              : params.format === "dbml"
-                ? this.codec.importDbml(params.sourceCode, targetDialect)
-                : this.codec.importSql(params.sourceCode, targetDialect);
+              : defaultOrmCodecRegistry.isOrmFormat(params.format)
+                ? defaultOrmCodecRegistry.importOrm(
+                    params.format,
+                    params.sourceCode,
+                    targetDialect,
+                  )
+                : params.format === "dbml"
+                  ? this.codec.importDbml(params.sourceCode, targetDialect)
+                  : this.codec.importSql(params.sourceCode, targetDialect);
       } catch (err) {
         if (err instanceof SchemaValidationError) throw err;
         throw new SchemaValidationError(
