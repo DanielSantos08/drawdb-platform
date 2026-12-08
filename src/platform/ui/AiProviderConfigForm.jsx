@@ -92,6 +92,10 @@ export default function AiProviderConfigForm({
   const [apiKey, setApiKey] = useState("");
   const [showAdvancedUrl, setShowAdvancedUrl] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [discovering, setDiscovering] = useState(false);
+  const [discoveredModels, setDiscoveredModels] = useState([]);
 
   useEffect(() => {
     const detected = detectPresetId(cfgView);
@@ -119,6 +123,71 @@ export default function AiProviderConfigForm({
     }
     setModel(preset.defaultModel);
     setShowAdvancedUrl(preset.showUrlByDefault);
+    setTestResult(null);
+    setDiscoveredModels([]);
+  };
+
+  const buildRequestPayload = () => {
+    const isOllama = presetId === "ollama";
+    return {
+      provider: activePreset.backendProvider,
+      baseUrl: baseUrl.trim() || activePreset.baseUrl || undefined,
+      model: model.trim(),
+      // Clear any previous cloud API key when switching to local Ollama with empty key
+      ...(apiKey.trim()
+        ? { apiKey: apiKey.trim() }
+        : isOllama
+          ? { apiKey: "" }
+          : {}),
+    };
+  };
+
+  const handleDiscoverModels = async () => {
+    if (!apiClient || !workspace || !isAdmin) return;
+    setDiscovering(true);
+    setTestResult(null);
+    try {
+      const models = await apiClient.discoverWorkspaceAiModels(
+        workspace.id,
+        buildRequestPayload(),
+      );
+      setDiscoveredModels(models);
+      if (models.length === 0) {
+        Toast.warning(pt("ai.noModelsFound"));
+      } else {
+        if (!models.includes(model.trim())) {
+          setModel(models[0]);
+        }
+        Toast.success(pt("ai.modelsFound", { count: models.length }));
+      }
+    } catch (err) {
+      Toast.error(err.message || pt("ai.testFailed"));
+    } finally {
+      setDiscovering(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    if (!apiClient || !workspace || !model.trim() || !isAdmin) return;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await apiClient.testWorkspaceAiConfig(
+        workspace.id,
+        buildRequestPayload(),
+      );
+      setTestResult(res);
+      if (res.availableModels?.length) {
+        setDiscoveredModels(res.availableModels);
+      }
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: err.message || pt("ai.testFailed"),
+      });
+    } finally {
+      setTesting(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -126,12 +195,10 @@ export default function AiProviderConfigForm({
     if (!apiClient || !workspace || !model.trim() || !isAdmin) return;
     setSaving(true);
     try {
-      const saved = await apiClient.updateWorkspaceAiConfig(workspace.id, {
-        provider: activePreset.backendProvider,
-        baseUrl: baseUrl.trim() || activePreset.baseUrl || undefined,
-        model: model.trim(),
-        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-      });
+      const saved = await apiClient.updateWorkspaceAiConfig(
+        workspace.id,
+        buildRequestPayload(),
+      );
       setApiKey("");
       Toast.success(pt("ai.configSaved"));
       onSaved?.(saved);
@@ -197,12 +264,25 @@ export default function AiProviderConfigForm({
 
       {/* Model */}
       <div>
-        <label
-          htmlFor={`ai-model-${compact ? "modal" : "page"}`}
-          className="block text-xs font-medium mb-1"
-        >
-          {pt("ai.modelLabel")}
-        </label>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <label
+            htmlFor={`ai-model-${compact ? "modal" : "page"}`}
+            className="block text-xs font-medium"
+          >
+            {pt("ai.modelLabel")}
+          </label>
+          {isAdmin && activePreset.backendProvider === "openai_compatible" && (
+            <button
+              type="button"
+              className="text-[11px] underline cursor-pointer disabled:opacity-50"
+              style={{ color: "var(--semi-color-link)" }}
+              disabled={discovering}
+              onClick={handleDiscoverModels}
+            >
+              {discovering ? pt("ai.detectingModels") : pt("ai.detectModels")}
+            </button>
+          )}
+        </div>
         <Input
           id={`ai-model-${compact ? "modal" : "page"}`}
           value={model}
@@ -210,6 +290,21 @@ export default function AiProviderConfigForm({
           disabled={!isAdmin}
           placeholder={activePreset.defaultModel}
         />
+        {discoveredModels.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {discoveredModels.slice(0, 10).map((m) => (
+              <Tag
+                key={m}
+                size="small"
+                color={model === m ? "blue" : "grey"}
+                className="cursor-pointer font-mono"
+                onClick={() => setModel(m)}
+              >
+                {m}
+              </Tag>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* API Key */}
@@ -281,22 +376,59 @@ export default function AiProviderConfigForm({
         )}
       </div>
 
-      {isAdmin && (
-        <div className="flex items-center justify-end gap-2 pt-2">
-          {onCancel && (
-            <Button type="tertiary" onClick={onCancel}>
-              {pt("common.cancel")}
-            </Button>
+      {testResult && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-lg px-3 py-2 text-xs leading-relaxed"
+          style={{
+            backgroundColor: testResult.ok
+              ? "var(--semi-color-success-light-default)"
+              : "var(--semi-color-danger-light-default)",
+            border: `1px solid ${
+              testResult.ok
+                ? "var(--semi-color-success-light-active)"
+                : "var(--semi-color-danger-light-active)"
+            }`,
+            color: "var(--semi-color-text-0)",
+          }}
+        >
+          <span className="font-semibold">{testResult.ok ? "✓ " : "✕ "}</span>
+          <span>{testResult.message}</span>
+          {typeof testResult.latencyMs === "number" && (
+            <span className="ml-1.5 opacity-70 font-mono">
+              ({testResult.latencyMs}ms)
+            </span>
           )}
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="flex items-center justify-between gap-2 pt-2 flex-wrap">
           <Button
-            htmlType="submit"
-            type="primary"
-            theme="solid"
-            loading={saving}
-            disabled={!model.trim()}
+            type="secondary"
+            loading={testing}
+            disabled={!model.trim() || saving}
+            onClick={handleTestConnection}
           >
-            {pt("common.save")}
+            {pt("ai.testConnection")}
           </Button>
+          <div className="flex items-center gap-2">
+            {onCancel && (
+              <Button type="tertiary" onClick={onCancel}>
+                {pt("common.cancel")}
+              </Button>
+            )}
+            <Button
+              htmlType="submit"
+              type="primary"
+              theme="solid"
+              loading={saving}
+              disabled={!model.trim()}
+            >
+              {pt("common.save")}
+            </Button>
+          </div>
         </div>
       )}
     </form>

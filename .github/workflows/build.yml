@@ -41,7 +41,7 @@ jobs:
         run: npm run test:backend
 
   verify-live-databases:
-    name: Verify Exported DDL on Live PostgreSQL 17 & MariaDB 11.7
+    name: Verify Exported DDL on Live PostgreSQL 17, MariaDB 11.7 & MySQL 8.4
     needs: verify
     runs-on: ubuntu-latest
 
@@ -69,6 +69,19 @@ jobs:
           - 3306:3306
         options: >-
           --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: drawdb_test_password
+          MYSQL_DATABASE: drawdb_verify
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -pdrawdb_test_password"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 15
@@ -121,3 +134,71 @@ jobs:
             exit 1
           fi
           echo "MariaDB 11.7 live DDL (UUID, VECTOR, SYSTEM VERSIONING & composite FK) verified!"
+
+      - name: Execute exported DDL & composite FK enforcement on live MySQL 8.4
+        run: |
+          mysql -h 127.0.0.1 -P 3307 -u root -pdrawdb_test_password drawdb_verify < /tmp/verify_mysql.sql
+          mysql -h 127.0.0.1 -P 3307 -u root -pdrawdb_test_password drawdb_verify -e "
+            INSERT INTO accounts (tenant_id, account_id, email, metadata)
+              VALUES (1, 100, 'a@t1.io', '{\"plan\":\"pro\"}'),
+                     (2, 200, 'b@t2.io', '{\"plan\":\"team\"}');
+            INSERT INTO invoices (tenant_id, account_id, total_cents)
+              VALUES (1, 100, 4900);
+          "
+          if mysql -h 127.0.0.1 -P 3307 -u root -pdrawdb_test_password drawdb_verify -e "INSERT INTO invoices (tenant_id, account_id, total_cents) VALUES (1, 200, 4900);" 2>/dev/null; then
+            echo "ERROR: Cross-tenant composite FK violation was unexpectedly accepted in MySQL 8.4!"
+            exit 1
+          fi
+          echo "MySQL 8.4 live DDL & composite FK enforcement verified!"
+
+  verify-orm-outputs:
+    name: Validate Exported ORM Code (Prisma, Drizzle TS, SQLAlchemy 2.0, Django)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: "npm"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build backend & generate ORM fixtures
+        run: |
+          npm --prefix backend ci
+          npm --prefix backend run build
+          node backend/scripts/generate-live-db-ddl.mjs
+
+      - name: Validate Prisma Schema with official Prisma CLI
+        run: npx --yes prisma@6 validate --schema=/tmp/verify_orm/schema.prisma
+
+      - name: Typecheck Drizzle TypeScript output with tsc
+        run: |
+          cd /tmp/verify_orm
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund drizzle-orm typescript >/dev/null
+          npx tsc --noEmit --skipLibCheck --moduleResolution bundler --target ES2022 schema.drizzle.ts
+
+      - name: Validate SQLAlchemy 2.0 & Django Models with Python 3.12
+        run: |
+          python3 -m py_compile /tmp/verify_orm/models_sqlalchemy.py
+          python3 -m py_compile /tmp/verify_orm/models_django.py
+          pip install --quiet sqlalchemy
+          python3 -c "
+          import importlib.util
+          from sqlalchemy import create_engine
+          spec = importlib.util.spec_from_file_location('sa_models', '/tmp/verify_orm/models_sqlalchemy.py')
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          engine = create_engine('sqlite:///:memory:')
+          mod.Base.metadata.create_all(engine)
+          print('SQLAlchemy 2.0 models created tables:', list(mod.Base.metadata.tables.keys()))
+          assert 'users' in mod.Base.metadata.tables and 'posts' in mod.Base.metadata.tables
+          "

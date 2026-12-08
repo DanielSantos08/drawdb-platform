@@ -5,6 +5,29 @@ All notable changes to **drawDB Platform** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-07
+
+### Added
+
+- **Real-Time SSE Streaming for AI Architect (`POST /api/v1/diagrams/:id/ai/chat/stream`)**:
+  - Streams live text deltas token-by-token alongside real-time per-tool execution lifecycle badges (`tool_start` / `tool_done`), with a **Stop generating** (`AbortController`) button in the chat composer.
+- **Graph-RAG Schema Context, Dynamic Tool Routing & Rolling Context Compaction**:
+  - Automatically switches large schemas (`>14` tables, or `>8` for local models) to a compact global table index + 1-hop FK subgraph retrieved via `dynamicGraphSearch` (with on-demand `describe_table`).
+  - Routes focused tool subsets by prompt intent and local vs. cloud model profile, compacts older conversation turns into a structured summary, and safely truncates oversized tool outputs.
+- **AI Provider Diagnostics (`Test Connection` & `Detect Models`)**:
+  - Added `POST /workspaces/:id/ai-config/test` and `POST /workspaces/:id/ai-config/models` with inline latency diagnostics and one-click local Ollama model discovery (`/api/tags`).
+- **Expanded CI Verification (`build.yml`)**:
+  - Added live **MySQL 8.4** container DDL & composite FK verification alongside **PostgreSQL 17** and **MariaDB 11.7**.
+  - Added `verify-orm-outputs` CI job validating exported schemas against official compilers: **`prisma validate`** (Prisma), **`tsc --noEmit`** (Drizzle TypeScript), **`SQLAlchemy 2.0`** creating tables on live SQLite, and **`python3 -m py_compile`** (Django Models).
+
+### Fixed
+
+- **Multi-Provider LLM Resilience (`LlmProviderAdapter.ts`)**:
+  - Added explicit `max_tokens` caps (`32` for connection tests, `2048` for chat) and automatic HTTP 402 credit-limit `max_tokens` capping for OpenRouter.
+  - Fixed Google Gemini tool schemas (recursive JSON Schema union type sanitization) and multi-turn `functionCall` / `functionResponse` parts.
+  - Fixed Anthropic Claude parallel tool calling by merging consecutive `tool_result` blocks into a single `user` turn.
+  - Added automatic fallback without `tools` for Ollama/custom models returning HTTP 400 (`does not support tools`), omitted `temperature` for reasoning models (`o1`/`o3`/`o4`/`gpt-5`/`deepseek-r1`), extended local timeouts to 180s, added exponential backoff retries on `429`/`503`/`504`, and fixed workspace config sync + clearing stale API keys when switching to local Ollama.
+
 ## [1.4.0] - 2026-12-07
 
 ### Added

@@ -575,6 +575,29 @@ export function createDiagramApiClient(getIdentity) {
       );
     },
 
+    async testWorkspaceAiConfig(workspaceId, payload) {
+      return requestJson(
+        `/workspaces/${encodeURIComponent(workspaceId)}/ai-config/test`,
+        {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(payload || {}),
+        },
+      );
+    },
+
+    async discoverWorkspaceAiModels(workspaceId, payload) {
+      const data = await requestJson(
+        `/workspaces/${encodeURIComponent(workspaceId)}/ai-config/models`,
+        {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(payload || {}),
+        },
+      );
+      return data?.models ?? [];
+    },
+
     async listAiMessages(diagramId) {
       const data = await requestJson(
         `/diagrams/${encodeURIComponent(diagramId)}/ai/messages`,
@@ -592,6 +615,70 @@ export function createDiagramApiClient(getIdentity) {
         headers: headers(),
         body: JSON.stringify({ message }),
       });
+    },
+
+    async streamAiChat(diagramId, message, { onEvent, signal } = {}) {
+      const response = await fetch(
+        `${resolveApiBase()}/diagrams/${encodeURIComponent(diagramId)}/ai/chat/stream`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: headers({ Accept: "text/event-stream" }),
+          body: JSON.stringify({ message }),
+          signal,
+        },
+      );
+
+      if (!response.ok || !response.body) {
+        let errBody = null;
+        try {
+          errBody = await response.json();
+        } catch {
+          errBody = null;
+        }
+        throw new Error(
+          errBody?.error || `AI stream request failed (${response.status})`,
+        );
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let donePayload = null;
+
+      let reading = true;
+      while (reading) {
+        const { value, done } = await reader.read();
+        if (done) {
+          reading = false;
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data:")) continue;
+          const jsonStr = trimmed.slice(5).trim();
+          if (!jsonStr) continue;
+          let ev;
+          try {
+            ev = JSON.parse(jsonStr);
+          } catch {
+            continue;
+          }
+          if (ev.type === "error") {
+            throw new Error(ev.message || "AI streaming error");
+          }
+          if (ev.type === "done") {
+            donePayload = ev;
+          }
+          onEvent?.(ev);
+        }
+      }
+
+      return donePayload;
     },
 
     async clearAiMessages(diagramId) {

@@ -24,7 +24,9 @@ import { formatDialectGuidanceForPrompt } from "../infrastructure/dialects/diale
 import {
   LlmProviderAdapter,
   defaultBaseUrlForProvider,
+  isLocalLlmUrl,
   type LlmChatMessage,
+  type LlmConnectionTestResult,
   type LlmInvokeConfig,
   type LlmToolDefinition,
 } from "../infrastructure/ai/LlmProviderAdapter.js";
@@ -173,6 +175,18 @@ const SCHEMA_READ_TOOLS: LlmToolDefinition[] = [
         query: { type: "string", description: "Search term" },
       },
       required: ["query"],
+    },
+  },
+  {
+    name: "describe_table",
+    description:
+      "Inspect full details of a specific table (all columns, types, constraints, defaults, indexes, and foreign keys) by name or ID.",
+    parameters: {
+      type: "object",
+      properties: {
+        table: { type: "string", description: "Table name or ID" },
+      },
+      required: ["table"],
     },
   },
   {
@@ -928,6 +942,68 @@ export class AiArchitectService {
     this.aiRepo.deleteWorkspaceConfig(workspaceId);
   }
 
+  async testWorkspaceConfig(
+    principal: AuthenticatedPrincipal,
+    workspaceId: string,
+    override?: {
+      provider?: AiProviderKind;
+      baseUrl?: string;
+      model?: string;
+      apiKey?: string | null;
+    },
+  ): Promise<LlmConnectionTestResult> {
+    this.requireWorkspaceAdmin(principal, workspaceId);
+    const existing = this.aiRepo.getWorkspaceConfig(workspaceId);
+    const provider: AiProviderKind =
+      override?.provider ?? existing?.provider ?? "openai_compatible";
+    const baseUrl = (
+      override?.baseUrl?.trim() ||
+      existing?.baseUrl ||
+      defaultBaseUrlForProvider(provider)
+    ).replace(/\/+$/, "");
+    const model = override?.model?.trim() || existing?.model || "";
+    if (!model) {
+      throw new SchemaValidationError("Model name is required to test connection.");
+    }
+
+    let apiKey: string | null = existing?.apiKeyEncrypted
+      ? this.vault.decrypt(existing.apiKeyEncrypted)
+      : null;
+    if (override?.apiKey !== undefined) {
+      apiKey = override.apiKey && override.apiKey.trim() ? override.apiKey.trim() : null;
+    }
+
+    return this.llm.testConnection({ provider, baseUrl, model, apiKey });
+  }
+
+  async discoverWorkspaceModels(
+    principal: AuthenticatedPrincipal,
+    workspaceId: string,
+    params: {
+      provider?: AiProviderKind;
+      baseUrl?: string;
+      apiKey?: string | null;
+    },
+  ): Promise<{ models: string[] }> {
+    this.requireWorkspaceAdmin(principal, workspaceId);
+    const existing = this.aiRepo.getWorkspaceConfig(workspaceId);
+    const provider: AiProviderKind =
+      params.provider ?? existing?.provider ?? "openai_compatible";
+    const baseUrl = (
+      params.baseUrl?.trim() ||
+      existing?.baseUrl ||
+      defaultBaseUrlForProvider(provider)
+    ).replace(/\/+$/, "");
+    let apiKey: string | null = existing?.apiKeyEncrypted
+      ? this.vault.decrypt(existing.apiKeyEncrypted)
+      : null;
+    if (params.apiKey !== undefined) {
+      apiKey = params.apiKey && params.apiKey.trim() ? params.apiKey.trim() : null;
+    }
+    const models = await this.llm.discoverModels(provider, baseUrl, apiKey);
+    return { models };
+  }
+
   private resolveInvokeConfig(workspaceId: string | null): LlmInvokeConfig {
     if (workspaceId) {
       const wsCfg = this.aiRepo.getWorkspaceConfig(workspaceId);
@@ -1044,41 +1120,43 @@ export class AiArchitectService {
 
     const overview = this.schemaMutationService.getSchemaOverview(diagramId);
     const dialectGuidance = formatDialectGuidanceForPrompt(overview.database);
+    const isLocalModel = isLocalLlmUrl(invokeConfig.baseUrl);
+    const schemaContext = this.buildSchemaContextForPrompt(
+      diagramId,
+      overview,
+      cleanPrompt,
+      isLocalModel,
+    );
+    const availableTools = this.selectToolsForPrompt(
+      cleanPrompt,
+      canWrite,
+      isLocalModel,
+    );
+
     const systemPrompt = [
       `You are an expert Database Schema Architect embedded inside drawDB Platform.`,
       `Active Diagram: "${overview.name}" (dialect: ${overview.database}, latestVersion: ${diagram.latestVersion > 0 ? `v${diagram.latestVersion}` : "none"}, internal revision: ${overview.revision}).`,
       dialectGuidance,
-      `Current schema summary JSON:\n${JSON.stringify(overview, null, 2)}`,
+      schemaContext,
       canWrite
         ? [
-            `You have full native DER modeling, governance, graph analytics, ORM/Graph export, versioning, and GitHub GitOps tools covering ALL 8 drawDB editor tabs:`,
-            `- Tables & Indexes: create_table, update_table, delete_table, add_column, update_column, delete_column, add_index, delete_index.`,
-            `- Native Views: create_view, update_view, delete_view (ALWAYS use create_view for SQL Views or Materialized Views — NEVER create a fake table named *_view!).`,
-            `- Relationships: create_relationship, update_relationship, delete_relationship.`,
-            `- Subject Areas: create_subject_area, update_subject_area, delete_subject_area.`,
-            `- Notes: add_note, update_note, delete_note.`,
-            `- Custom Types & Enums: upsert_custom_type, delete_custom_type, upsert_enum, delete_enum.`,
-            `- SQL Header & Layout: set_sql_header, import_schema (sql/dbml/json), auto_layout, update_diagram_metadata.`,
-            `- Audit, Diff, Graph & Export: analyze_schema_quality, get_dialect_capabilities, diff_revisions, analyze_graph_topology, find_table_path, analyze_blast_radius, dynamic_graph_search, export_schema (sql/dbml/mermaid/json/prisma/drizzle/sqlalchemy/django/graphml/graphql/pgq).`,
-            `- Versioning & GitHub: create_version (saves v1, v2...), list_versions, restore_revision, get_github_status, link_github_repository, push_to_github, pull_from_github.`,
-            `Use the exact native tool for each DER element, follow the dialect conventions above, then reply concisely in the user's language with clean Markdown.`,
+            `Use the available native DER tools directly to inspect or mutate the schema (ALWAYS use create_view for SQL Views — never create a fake table named *_view; use describe_table if you need full details of a table not expanded above).`,
+            `Follow the dialect conventions above, then reply concisely in the user's language with clean Markdown.`,
           ].join("\n")
-        : `The current user has READ-ONLY (viewer) permission on this diagram. You may use read-only inspection tools (analyze_schema_quality, get_dialect_capabilities, diff_revisions, analyze_graph_topology, find_table_path, analyze_blast_radius, dynamic_graph_search, list_versions, export_schema, get_github_status) to answer questions, review normalization, or suggest indexes, and MUST NOT attempt to modify the schema.`,
+        : `The current user has READ-ONLY (viewer) permission on this diagram. You may use read-only inspection tools to answer questions, review normalization, or suggest indexes, and MUST NOT attempt to modify the schema.`,
     ].join("\n\n");
 
+    const compactedHistory = this.compactConversationHistory(priorHistory);
     const llmMessages: LlmChatMessage[] = [
       { role: "system", content: systemPrompt },
-      ...priorHistory.map((m) => ({ role: m.role, content: m.content })),
+      ...compactedHistory,
       { role: "user", content: cleanPrompt },
     ];
 
-    const availableTools = canWrite
-      ? [...SCHEMA_READ_TOOLS, ...SCHEMA_WRITE_TOOLS]
-      : SCHEMA_READ_TOOLS;
     const executedToolCalls: ExecutedAiToolCall[] = [];
     let finalAssistantText = "";
 
-    const MAX_ROUNDS = 8;
+    const MAX_ROUNDS = isLocalModel ? 5 : 8;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const response = await this.llm.complete(
         invokeConfig,
@@ -1131,11 +1209,17 @@ export class AiArchitectService {
           aiActor,
         );
         executedToolCalls.push(toolResult);
+        const rawToolJson = JSON.stringify(payloadForLlm ?? toolResult);
+        const maxToolChars = isLocalModel ? 3000 : 6500;
+        const safeToolJson =
+          rawToolJson.length > maxToolChars
+            ? `${rawToolJson.slice(0, maxToolChars)}...(truncated)`
+            : rawToolJson;
         llmMessages.push({
           role: "tool",
           toolCallId: call.id,
           toolName: call.name,
-          content: JSON.stringify(payloadForLlm ?? toolResult),
+          content: safeToolJson,
         });
       }
 
@@ -1162,6 +1246,209 @@ export class AiArchitectService {
     };
   }
 
+  /**
+   * Real-time streaming chat variant (SSE) emitting live text deltas and
+   * per-tool execution lifecycle events while persisting the final turn.
+   */
+  async chatStream(
+    principal: AuthenticatedPrincipal,
+    diagramId: string,
+    prompt: string,
+    onEvent: (event:
+      | { type: "status"; model: string }
+      | { type: "delta"; text: string }
+      | { type: "tool_start"; name: string }
+      | { type: "tool_done"; toolCall: ExecutedAiToolCall }
+      | {
+          type: "done";
+          userMessage: DiagramAiMessage;
+          assistantMessage: DiagramAiMessage;
+          readOnlyMode: boolean;
+        }) => void,
+    shareToken?: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const cleanPrompt = prompt.trim();
+    if (!cleanPrompt) {
+      throw new SchemaValidationError("Chat message cannot be empty.");
+    }
+
+    const { diagram, decision } =
+      this.authorizationService.requireDiagramPermission(
+        principal,
+        diagramId,
+        "read",
+        shareToken,
+      );
+
+    const invokeConfig = this.resolveInvokeConfig(diagram.workspaceId);
+    const canWrite = decision.canWrite;
+    const actorUserId = principal.kind !== "anonymous" ? principal.user.id : null;
+
+    const aiActor: ActorIdentity =
+      principal.kind !== "anonymous"
+        ? {
+            id: principal.user.id,
+            name: `${principal.user.displayName} (AI Assistant)`,
+            kind: "mcp-agent",
+            color: "#8b5cf6",
+          }
+        : {
+            id: "ai-assistant",
+            name: "AI Architect",
+            kind: "mcp-agent",
+            color: "#8b5cf6",
+          };
+
+    const priorHistory = this.aiRepo.listMessages(diagramId, 20);
+    const userMessage = this.aiRepo.appendMessage({
+      id: nanoid(12),
+      diagramId,
+      userId: actorUserId,
+      role: "user",
+      content: cleanPrompt,
+    });
+
+    const overview = this.schemaMutationService.getSchemaOverview(diagramId);
+    const dialectGuidance = formatDialectGuidanceForPrompt(overview.database);
+    const isLocalModel = isLocalLlmUrl(invokeConfig.baseUrl);
+    const schemaContext = this.buildSchemaContextForPrompt(
+      diagramId,
+      overview,
+      cleanPrompt,
+      isLocalModel,
+    );
+    const availableTools = this.selectToolsForPrompt(
+      cleanPrompt,
+      canWrite,
+      isLocalModel,
+    );
+
+    const systemPrompt = [
+      `You are an expert Database Schema Architect embedded inside drawDB Platform.`,
+      `Active Diagram: "${overview.name}" (dialect: ${overview.database}, latestVersion: ${diagram.latestVersion > 0 ? `v${diagram.latestVersion}` : "none"}, internal revision: ${overview.revision}).`,
+      dialectGuidance,
+      schemaContext,
+      canWrite
+        ? [
+            `Use the available native DER tools directly to inspect or mutate the schema (ALWAYS use create_view for SQL Views — never create a fake table named *_view; use describe_table if you need full details of a table not expanded above).`,
+            `Follow the dialect conventions above, then reply concisely in the user's language with clean Markdown.`,
+          ].join("\n")
+        : `The current user has READ-ONLY (viewer) permission on this diagram. You may use read-only inspection tools to answer questions, review normalization, or suggest indexes, and MUST NOT attempt to modify the schema.`,
+    ].join("\n\n");
+
+    const compactedHistory = this.compactConversationHistory(priorHistory);
+    const llmMessages: LlmChatMessage[] = [
+      { role: "system", content: systemPrompt },
+      ...compactedHistory,
+      { role: "user", content: cleanPrompt },
+    ];
+
+    const executedToolCalls: ExecutedAiToolCall[] = [];
+    let finalAssistantText = "";
+
+    onEvent({ type: "status", model: invokeConfig.model });
+
+    const MAX_ROUNDS = isLocalModel ? 5 : 8;
+    for (let round = 0; round < MAX_ROUNDS; round += 1) {
+      if (signal?.aborted) break;
+      const response = await this.llm.completeStream(
+        invokeConfig,
+        llmMessages,
+        availableTools,
+        {
+          onDelta: (text) => onEvent({ type: "delta", text }),
+          signal,
+        },
+      );
+
+      if (response.toolCalls.length === 0) {
+        finalAssistantText =
+          response.content ||
+          (executedToolCalls.length > 0
+            ? `Applied ${executedToolCalls.length} schema operation(s).`
+            : "Done.");
+        break;
+      }
+
+      llmMessages.push({
+        role: "assistant",
+        content: response.content,
+        toolCalls: response.toolCalls,
+      });
+
+      for (const call of response.toolCalls) {
+        if (signal?.aborted) break;
+        onEvent({ type: "tool_start", name: call.name });
+        const isReadOnlyTool = READ_TOOL_NAMES.has(call.name);
+        if (!canWrite && !isReadOnlyTool) {
+          const deniedSummary =
+            "Blocked: current user has read-only (viewer) permissions.";
+          const deniedCall: ExecutedAiToolCall = {
+            name: call.name,
+            arguments: call.arguments,
+            ok: false,
+            summary: deniedSummary,
+          };
+          executedToolCalls.push(deniedCall);
+          onEvent({ type: "tool_done", toolCall: deniedCall });
+          llmMessages.push({
+            role: "tool",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: JSON.stringify({ error: deniedSummary }),
+          });
+          continue;
+        }
+
+        const { toolResult, payloadForLlm } = await this.executeSchemaTool(
+          principal,
+          diagram.workspaceId,
+          diagramId,
+          call.name,
+          call.arguments,
+          aiActor,
+        );
+        executedToolCalls.push(toolResult);
+        onEvent({ type: "tool_done", toolCall: toolResult });
+        const rawToolJson = JSON.stringify(payloadForLlm ?? toolResult);
+        const maxToolChars = isLocalModel ? 3000 : 6500;
+        const safeToolJson =
+          rawToolJson.length > maxToolChars
+            ? `${rawToolJson.slice(0, maxToolChars)}...(truncated)`
+            : rawToolJson;
+        llmMessages.push({
+          role: "tool",
+          toolCallId: call.id,
+          toolName: call.name,
+          content: safeToolJson,
+        });
+      }
+
+      if (round === MAX_ROUNDS - 1) {
+        finalAssistantText =
+          response.content ||
+          `Completed ${executedToolCalls.filter((t) => t.ok).length} schema operations.`;
+      }
+    }
+
+    const assistantMessage = this.aiRepo.appendMessage({
+      id: nanoid(12),
+      diagramId,
+      userId: actorUserId,
+      role: "assistant",
+      content: finalAssistantText || "Done.",
+      toolCalls: executedToolCalls,
+    });
+
+    onEvent({
+      type: "done",
+      userMessage,
+      assistantMessage,
+      readOnlyMode: !canWrite,
+    });
+  }
+
   private async executeSchemaTool(
     principal: AuthenticatedPrincipal,
     workspaceId: string | null,
@@ -1180,6 +1467,14 @@ export class AiArchitectService {
 
     try {
       switch (name) {
+        case "describe_table": {
+          const tableRef = String(args.table ?? "");
+          const tableDetails = this.schemaMutationService.describeTable(
+            diagramId,
+            tableRef,
+          );
+          return ok(`Described table "${tableDetails.name}"`, tableDetails);
+        }
         case "analyze_schema_quality": {
           const report = this.schemaMutationService.analyzeSchemaQuality(diagramId);
           return ok(
@@ -1869,5 +2164,207 @@ export class AiArchitectService {
       types: doc.types,
       sqlHeader: doc.sqlHeader,
     };
+  }
+
+  /**
+   * Graph-RAG Schema Context Builder:
+   * - Compact JSON for small schemas (<= 14 tables, or <= 8 for local models).
+   * - For larger schemas, emits an ultra-compact global table index plus only the
+   *   relevant 1-hop subgraph matched by the user's prompt (with `describe_table`
+   *   available on demand for any other table).
+   */
+  private buildSchemaContextForPrompt(
+    diagramId: string,
+    overview: ReturnType<SchemaMutationService["getSchemaOverview"]>,
+    userPrompt: string,
+    isLocalModel: boolean,
+  ): string {
+    const threshold = isLocalModel ? 8 : 14;
+    if (overview.tables.length <= threshold) {
+      return `Current schema JSON:\n${JSON.stringify(overview)}`;
+    }
+
+    const globalIndex = overview.tables
+      .map((t) => `${t.name}(${t.columns.length}c)`)
+      .join(", ");
+
+    // Extract candidate search terms from the user prompt
+    const tokens = Array.from(
+      new Set(
+        userPrompt
+          .toLowerCase()
+          .replace(/[^a-z0-9_]+/g, " ")
+          .split(/\s+/)
+          .filter((w) => w.length >= 3),
+      ),
+    ).slice(0, 8);
+
+    const matchedIds = new Set<string>();
+    const neighborIds = new Set<string>();
+    for (const token of tokens) {
+      const search = this.schemaMutationService.dynamicGraphSearch(
+        diagramId,
+        token,
+      );
+      for (const id of search.matchedTableIds) matchedIds.add(id);
+      for (const id of search.neighborTableIds) neighborIds.add(id);
+    }
+
+    const maxExpanded = isLocalModel ? 8 : 16;
+    const selectedIds = new Set<string>([
+      ...Array.from(matchedIds).slice(0, maxExpanded),
+      ...Array.from(neighborIds).slice(
+        0,
+        Math.max(0, maxExpanded - matchedIds.size),
+      ),
+    ]);
+
+    // If no specific tables matched the prompt, expand the first few tables as anchor context
+    const expandedTables =
+      selectedIds.size > 0
+        ? overview.tables.filter((t) => selectedIds.has(t.id))
+        : overview.tables.slice(0, Math.min(6, overview.tables.length));
+
+    const expandedNames = new Set(expandedTables.map((t) => t.name));
+    const expandedRels = overview.relationships.filter(
+      (r) => expandedNames.has(r.from) || expandedNames.has(r.to),
+    );
+
+    return [
+      `Schema Global Index (${overview.tables.length} tables, ${overview.relationships.length} relationships): ${globalIndex}`,
+      `Retrieved Subgraph Detail (${expandedTables.length} relevant tables — call describe_table for any other table):`,
+      JSON.stringify({
+        tables: expandedTables,
+        relationships: expandedRels,
+        views: overview.views.slice(0, 8),
+        enums: overview.enums.slice(0, 10),
+      }),
+    ].join("\n");
+  }
+
+  /**
+   * Dynamic Tool Routing:
+   * Sends a focused, high-signal tool subset tailored to the user's intent and
+   * model profile (keeping local Ollama models fast and within context limits).
+   */
+  private selectToolsForPrompt(
+    userPrompt: string,
+    canWrite: boolean,
+    isLocalModel: boolean,
+  ): LlmToolDefinition[] {
+    if (!canWrite) {
+      return isLocalModel
+        ? SCHEMA_READ_TOOLS.filter((t) =>
+            [
+              "describe_table",
+              "analyze_schema_quality",
+              "analyze_graph_topology",
+              "find_table_path",
+              "analyze_blast_radius",
+              "dynamic_graph_search",
+            ].includes(t.name),
+          )
+        : SCHEMA_READ_TOOLS;
+    }
+
+    const p = userPrompt.toLowerCase();
+    const wantsGit = /\b(git|github|pr|pull request|push|pull|repo|branch)\b/.test(p);
+    const wantsVersion = /\b(version|vers[aã]o|revis[aã]o|diff|migra|restore|restaur)\b/.test(p);
+    const wantsGraph = /\b(graph|grafo|join|path|caminho|blast|impact|hub|cycle|ciclo|topolog)\b/.test(p);
+    const wantsExport = /\b(export|prisma|drizzle|sqlalchemy|django|dbml|mermaid|graphml|graphql|pgq|ddl|sql)\b/.test(p);
+    const wantsExtras = /\b(view|enum|type|tipo|area|área|note|nota|header|layout|organiz)\b/.test(p);
+
+    if (!isLocalModel) {
+      // Cloud models: keep all core modeling + read tools, add specialized families when relevant
+      const all = [...SCHEMA_READ_TOOLS, ...SCHEMA_WRITE_TOOLS];
+      const gitTools = new Set(["get_github_status", "link_github_repository", "push_to_github", "pull_from_github"]);
+      const versionTools = new Set(["create_version", "list_versions", "restore_revision", "diff_revisions"]);
+      return all.filter((t) => {
+        if (!wantsGit && gitTools.has(t.name)) return false;
+        if (!wantsVersion && versionTools.has(t.name)) return false;
+        return true;
+      });
+    }
+
+    // Local / Ollama models: compact, high-accuracy subset (8-14 tools max)
+    const allowed = new Set<string>([
+      "describe_table",
+      "analyze_schema_quality",
+      "create_table",
+      "update_table",
+      "delete_table",
+      "add_column",
+      "update_column",
+      "delete_column",
+      "create_relationship",
+      "add_index",
+    ]);
+    if (wantsExtras) {
+      allowed.add("create_view");
+      allowed.add("upsert_enum");
+      allowed.add("auto_layout");
+    }
+    if (wantsGraph) {
+      allowed.add("analyze_graph_topology");
+      allowed.add("find_table_path");
+      allowed.add("analyze_blast_radius");
+    }
+    if (wantsExport) {
+      allowed.add("export_schema");
+    }
+    if (wantsVersion) {
+      allowed.add("create_version");
+      allowed.add("diff_revisions");
+    }
+    if (wantsGit) {
+      allowed.add("get_github_status");
+      allowed.add("push_to_github");
+    }
+
+    return [...SCHEMA_READ_TOOLS, ...SCHEMA_WRITE_TOOLS].filter((t) =>
+      allowed.has(t.name),
+    );
+  }
+
+  /**
+   * Rolling Context Compaction:
+   * Keeps the last 6 messages verbatim and compacts older turns into a single
+   * structured summary message so long chats never overflow the context window.
+   */
+  private compactConversationHistory(
+    priorHistory: DiagramAiMessage[],
+  ): LlmChatMessage[] {
+    const KEEP_RECENT = 6;
+    if (priorHistory.length <= KEEP_RECENT) {
+      return priorHistory.map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, 1800),
+      }));
+    }
+
+    const older = priorHistory.slice(0, priorHistory.length - KEEP_RECENT);
+    const recent = priorHistory.slice(-KEEP_RECENT);
+
+    const summaryLines = older.map((m) => {
+      const toolNote =
+        m.toolCalls?.length > 0
+          ? ` [tools: ${m.toolCalls.map((tc) => tc.name).join(", ")}]`
+          : "";
+      const snippet = m.content.replace(/\s+/g, " ").trim().slice(0, 140);
+      return `- ${m.role}: ${snippet}${toolNote}`;
+    });
+
+    const summaryMessage: LlmChatMessage = {
+      role: "system",
+      content: `Earlier conversation summary (${older.length} compacted messages):\n${summaryLines.slice(-12).join("\n")}`,
+    };
+
+    return [
+      summaryMessage,
+      ...recent.map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, 1800),
+      })),
+    ];
   }
 }

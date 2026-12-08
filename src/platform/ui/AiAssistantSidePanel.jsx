@@ -265,10 +265,14 @@ export default function AiAssistantSidePanel() {
   const [messages, setMessages] = useState([]);
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
+  const [streamingContent, setStreamingContent] = useState("");
+  const [streamingTools, setStreamingTools] = useState([]);
+  const [activeToolName, setActiveToolName] = useState(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [configOpen, setConfigOpen] = useState(false);
   const [cfgView, setCfgView] = useState(null);
   const messagesEndRef = useRef(null);
+  const streamAbortRef = useRef(null);
 
   const apiClient = platform?.apiClient;
   const diagramId = platform?.activeDiagramId;
@@ -284,20 +288,27 @@ export default function AiAssistantSidePanel() {
 
   const loadHistoryAndConfig = useCallback(async () => {
     if (!apiClient || !open) return;
-    if (workspace) {
+    let targetWorkspaceId = workspace?.id || null;
+    if (diagramId) {
       try {
-        const c = await apiClient.getWorkspaceAiConfig(workspace.id);
+        const [list, diag] = await Promise.all([
+          apiClient.listAiMessages(diagramId),
+          apiClient.getDiagram(diagramId).catch(() => null),
+        ]);
+        setMessages(list);
+        if (diag?.workspaceId) {
+          targetWorkspaceId = diag.workspaceId;
+        }
+      } catch {
+        setMessages([]);
+      }
+    }
+    if (targetWorkspaceId) {
+      try {
+        const c = await apiClient.getWorkspaceAiConfig(targetWorkspaceId);
         setCfgView(c);
       } catch {
         setCfgView(null);
-      }
-    }
-    if (diagramId) {
-      try {
-        const list = await apiClient.listAiMessages(diagramId);
-        setMessages(list);
-      } catch {
-        setMessages([]);
       }
     }
   }, [apiClient, open, workspace, diagramId]);
@@ -306,12 +317,19 @@ export default function AiAssistantSidePanel() {
     loadHistoryAndConfig();
   }, [loadHistoryAndConfig]);
 
-  // Smooth auto-scroll whenever messages change or loading bubble appears
+  // Smooth auto-scroll whenever messages change, streaming text grows, or loading bubble appears
   useEffect(() => {
     if (open) {
       scrollToBottom(messages.length <= 2 ? "auto" : "smooth");
     }
-  }, [messages.length, sending, open, scrollToBottom]);
+  }, [
+    messages.length,
+    sending,
+    streamingContent.length,
+    streamingTools.length,
+    open,
+    scrollToBottom,
+  ]);
 
   // Live elapsed timer while awaiting local/remote LLM response
   useEffect(() => {
@@ -338,6 +356,9 @@ export default function AiAssistantSidePanel() {
   );
 
   const thinkingStatusText = (() => {
+    if (activeToolName) {
+      return pt("ai.runningTool", { tool: activeToolName });
+    }
     if (liveAiActivity?.active && liveAiActivity?.toolName) {
       return pt("ai.runningTool", { tool: liveAiActivity.toolName });
     }
@@ -346,7 +367,7 @@ export default function AiAssistantSidePanel() {
     }
     if (elapsedSeconds < 7) {
       return pt("ai.thinkingProvider", {
-        model: cfgView?.model || "LLM",
+        model: cfgView?.configured ? cfgView.model : "LLM",
       });
     }
     return isLocalProvider
@@ -384,31 +405,67 @@ export default function AiAssistantSidePanel() {
       ];
     });
     setSending(true);
+    setStreamingContent("");
+    setStreamingTools([]);
+    setActiveToolName(null);
+    const ac = new AbortController();
+    streamAbortRef.current = ac;
     scrollToBottom("smooth");
 
     try {
-      const res = await apiClient.sendAiChat(diagramId, text);
-      setMessages((prev) => {
-        const withoutTemp = prev.filter((m) => m.id !== tempId);
-        return [...withoutTemp, res.userMessage, res.assistantMessage];
+      const donePayload = await apiClient.streamAiChat(diagramId, text, {
+        signal: ac.signal,
+        onEvent: (ev) => {
+          if (ev.type === "delta" && ev.text) {
+            setStreamingContent((prev) => prev + ev.text);
+          } else if (ev.type === "tool_start" && ev.name) {
+            setActiveToolName(ev.name);
+          } else if (ev.type === "tool_done" && ev.toolCall) {
+            setActiveToolName(null);
+            setStreamingTools((prev) => [...prev, ev.toolCall]);
+          }
+        },
       });
-      if (res.assistantMessage?.toolCalls?.some((t) => t.ok)) {
-        const latest = await apiClient.getDiagram(diagramId);
-        if (latest) {
-          platform.applyFullServerRecord?.(latest);
+      if (donePayload?.userMessage && donePayload?.assistantMessage) {
+        setMessages((prev) => {
+          const withoutTemp = prev.filter((m) => m.id !== tempId);
+          return [
+            ...withoutTemp,
+            donePayload.userMessage,
+            donePayload.assistantMessage,
+          ];
+        });
+        if (donePayload.assistantMessage?.toolCalls?.some((t) => t.ok)) {
+          const latest = await apiClient.getDiagram(diagramId);
+          if (latest) {
+            platform.applyFullServerRecord?.(latest);
+          }
         }
       }
     } catch (err) {
-      const msg = err.message || pt("ai.chatError");
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === tempId ? { ...m, failed: true, errorMsg: msg } : m,
-        ),
-      );
-      Toast.error(msg);
+      if (ac.signal.aborted) {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        Toast.info(pt("ai.stopped"));
+      } else {
+        const msg = err.message || pt("ai.chatError");
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === tempId ? { ...m, failed: true, errorMsg: msg } : m,
+          ),
+        );
+        Toast.error(msg);
+      }
     } finally {
+      streamAbortRef.current = null;
       setSending(false);
+      setStreamingContent("");
+      setStreamingTools([]);
+      setActiveToolName(null);
     }
+  };
+
+  const handleStopStream = () => {
+    streamAbortRef.current?.abort();
   };
 
   const handleSend = () => {
@@ -621,7 +678,7 @@ export default function AiAssistantSidePanel() {
           </div>
         ))}
 
-        {/* Dynamic Accessible Thinking Loader Bubble */}
+        {/* Live Streaming Assistant Bubble (real-time tokens + per-tool badges) */}
         {sending && (
           <div
             role="status"
@@ -630,7 +687,7 @@ export default function AiAssistantSidePanel() {
             style={{
               backgroundColor: "var(--semi-color-fill-0)",
               border: "1px solid var(--semi-color-border)",
-              color: "var(--semi-color-text-1)",
+              color: "var(--semi-color-text-0)",
             }}
           >
             <div className="flex items-center justify-between gap-2">
@@ -640,7 +697,10 @@ export default function AiAssistantSidePanel() {
                   <span />
                   <span />
                 </span>
-                <span className="text-xs font-medium truncate">
+                <span
+                  className="text-xs font-medium truncate"
+                  style={{ color: "var(--semi-color-text-1)" }}
+                >
                   {thinkingStatusText}
                 </span>
               </div>
@@ -656,9 +716,47 @@ export default function AiAssistantSidePanel() {
                 </span>
               )}
             </div>
-            <div className="ddb-ai-progress-track" aria-hidden="true">
-              <div className="ddb-ai-progress-bar" />
-            </div>
+
+            {streamingTools.length > 0 && (
+              <div className="space-y-1">
+                {streamingTools.map((tc, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center gap-1.5 text-[11px] min-w-0"
+                  >
+                    <Tag
+                      size="small"
+                      color={tc.ok ? "green" : "red"}
+                      className="shrink-0"
+                    >
+                      {tc.name}
+                    </Tag>
+                    <span className="truncate min-w-0 opacity-80">
+                      {tc.summary}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {streamingContent ? (
+              <div className="text-xs pt-1">
+                <AiMarkdownMessage
+                  content={streamingContent}
+                  copyLabel={pt("common.copy")}
+                  onCopyCode={(code) => {
+                    copyTextToClipboard(code).then((ok) => {
+                      if (ok)
+                        Toast.success(pt("common.copied", { label: "Code" }));
+                    });
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="ddb-ai-progress-track" aria-hidden="true">
+                <div className="ddb-ai-progress-bar" />
+              </div>
+            )}
           </div>
         )}
 
@@ -690,16 +788,21 @@ export default function AiAssistantSidePanel() {
             }
           }}
         />
-        <Button
-          type="primary"
-          theme="solid"
-          block
-          loading={sending}
-          disabled={!diagramId || !prompt.trim()}
-          onClick={handleSend}
-        >
-          {pt("ai.sendBtn")}
-        </Button>
+        {sending ? (
+          <Button type="danger" theme="light" block onClick={handleStopStream}>
+            {pt("ai.stopBtn")}
+          </Button>
+        ) : (
+          <Button
+            type="primary"
+            theme="solid"
+            block
+            disabled={!diagramId || !prompt.trim()}
+            onClick={handleSend}
+          >
+            {pt("ai.sendBtn")}
+          </Button>
+        )}
       </div>
 
       <Modal
@@ -713,7 +816,11 @@ export default function AiAssistantSidePanel() {
         <AiProviderConfigForm
           compact
           apiClient={apiClient}
-          workspace={workspace}
+          workspace={
+            cfgView?.workspaceId
+              ? { ...(workspace || {}), id: cfgView.workspaceId }
+              : workspace
+          }
           isAdmin={isAdmin}
           cfgView={cfgView}
           onCancel={() => setConfigOpen(false)}
