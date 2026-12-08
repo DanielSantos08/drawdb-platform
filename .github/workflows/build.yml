@@ -177,6 +177,8 @@ jobs:
           node backend/scripts/generate-live-db-ddl.mjs
 
       - name: Validate Prisma Schema with official Prisma CLI
+        env:
+          DATABASE_URL: "postgresql://user:pass@localhost:5432/db"
         run: npx --yes prisma@6 validate --schema=/tmp/verify_orm/schema.prisma
 
       - name: Typecheck Drizzle TypeScript output with tsc
